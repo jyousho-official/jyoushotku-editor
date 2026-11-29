@@ -29,6 +29,38 @@ function OrderButtons({ label, index, length, reorder, remove }: {
   </div>;
 }
 
+function ImageBlockEditor({ block, label, index, blocks, images, issues, update }: {
+  block: ImageBlock; label: string; index: number; blocks: Block[]; images: Asset[]; issues: Issue[];
+  update: (blocks: Block[]) => void;
+}) {
+  const id = 'block-' + block.key;
+  const errors = issues.filter((issue) => issue.field === id);
+  const asset = images.find((image) => image.name === block.name);
+  return <div className="block" id={id}>
+    <div className="block-heading">
+      <span>{label}</span>
+      <OrderButtons label={label} index={index} length={blocks.length}
+        reorder={(to) => update(move(blocks, index, to))}
+        remove={() => update(blocks.filter((other) => other.key !== block.key))} />
+    </div>
+    <div className="image-block">
+      {asset && <img src={asset.url} alt="" />}
+      <div>
+        <div className="filename">{block.name}</div>
+        <label>画像の説明（代替テキスト） <span className="required">必須</span>
+          <input value={block.alt} placeholder="画像に写っている内容" aria-invalid={errors.length > 0}
+            aria-required="true" aria-describedby={errors.length ? id + '-errors' : undefined}
+            onChange={(event) => update(blocks.map((other) =>
+              other.key === block.key ? { ...block, alt: event.target.value } : other))} />
+        </label>
+      </div>
+    </div>
+    {errors.length > 0 && <div id={id + '-errors'}>
+      {errors.map((error) => <p className="error-text" key={error.message}>{error.message}</p>)}
+    </div>}
+  </div>;
+}
+
 function IntroEditor({ blocks, images, issues, problems, upload, update }: {
   blocks: ImageBlock[]; images: Asset[]; issues: Issue[]; problems: string[];
   upload: (files: File[]) => void; update: (blocks: Block[]) => void;
@@ -62,63 +94,69 @@ function IntroEditor({ blocks, images, issues, problems, upload, update }: {
         {problems.map((problem, index) => <li key={index}>{problem}</li>)}
       </ul>}
     </div>
-    {blocks.map((block, index) => {
-      const id = 'block-' + block.key;
-      const errors = issues.filter((issue) => issue.field === id);
-      const asset = images.find((image) => image.name === block.name);
-      const label = '冒頭画像 ' + (index + 1);
-      return <div className="block" id={id} key={block.key}>
-        <div className="block-heading">
-          <span>{label}</span>
-          <OrderButtons label={label} index={index} length={blocks.length}
-            reorder={(to) => update(move(blocks, index, to))}
-            remove={() => update(blocks.filter((image) => image.key !== block.key))} />
-        </div>
-        <div className="image-block">
-          {asset && <img src={asset.url} alt="" />}
-          <div>
-            <div className="filename">{block.name}</div>
-            <label>画像の説明（代替テキスト） <span className="required">必須</span>
-              <input value={block.alt} placeholder="画像に写っている内容" aria-invalid={errors.length > 0}
-                aria-required="true" aria-describedby={errors.length ? id + '-errors' : undefined}
-                onChange={(event) => update(blocks.map((image) =>
-                  image.key === block.key ? { ...image, alt: event.target.value } : image))} />
-            </label>
-          </div>
-        </div>
-        {errors.length > 0 && <div id={id + '-errors'}>
-          {errors.map((error) => <p className="error-text" key={error.message}>{error.message}</p>)}
-        </div>}
-      </div>;
-    })}
+    {blocks.map((block, index) => <ImageBlockEditor key={block.key} block={block} label={'冒頭画像 ' + (index + 1)}
+      index={index} blocks={blocks} images={images} issues={issues} update={update} />)}
   </>;
 }
 
-function ProseField({ section, blocks, update, invalid }: {
-  section: 'body' | 'overview'; blocks: Block[]; update: (blocks: Block[]) => void; invalid: boolean;
-}) {
-  const info = sections[section];
-  const textBlocks = blocks.filter((block) => block.type !== 'image');
-  const value = textBlocks.map((block) => {
+export type ProseSegment = { type: 'image'; index: number } | { type: 'text'; start: number; end: number };
+
+// Images keep their position; each run of text blocks between them is edited as one text area.
+export function proseSegments(blocks: Block[]): ProseSegment[] {
+  const segments: ProseSegment[] = [];
+  blocks.forEach((block, index) => {
+    const last = segments.at(-1);
+    if (block.type === 'image') segments.push({ type: 'image', index });
+    else if (last?.type === 'text') last.end = index + 1;
+    else segments.push({ type: 'text', start: index, end: index + 1 });
+  });
+  if (!segments.some((segment) => segment.type === 'text')) segments.push({ type: 'text', start: blocks.length, end: blocks.length });
+  return segments;
+}
+
+export function proseText(blocks: Block[]): string {
+  return blocks.map((block) => {
+    if (block.type === 'image') return '';
     if (!('items' in block)) return runText(block.runs);
     return block.items.map((item, index) =>
       (block.type === 'numbers' ? (index + 1) + '. ' : '・') + runText(item.runs)).join('\n');
   }).join('\n\n');
-  const hasLegacyFormatting = textBlocks.some((block) => block.type !== 'paragraph' ||
-    block.runs.some((run) => run.type === 'strong' || run.type === 'link'));
+}
+
+export function editProseText(blocks: Block[], start: number, end: number, text: string): Block[] {
+  return [...blocks.slice(0, start), {
+    key: start < end ? blocks[start].key : nextKey(), type: 'paragraph', runs: [{ type: 'text', text }],
+  }, ...blocks.slice(end)];
+}
+
+function ProseField({ section, blocks, images, issues, update, invalid }: {
+  section: 'body' | 'overview'; blocks: Block[]; images: Asset[]; issues: Issue[];
+  update: (blocks: Block[]) => void; invalid: boolean;
+}) {
+  const info = sections[section];
+  const segments = proseSegments(blocks);
+  const textCount = segments.filter((segment) => segment.type === 'text').length;
+  let textIndex = 0;
+  let imageIndex = 0;
+  const hasLegacyFormatting = blocks.some((block) => block.type !== 'image' && (block.type !== 'paragraph' ||
+    block.runs.some((run) => run.type === 'strong' || run.type === 'link')));
 
   return <>
-    <textarea rows={5} value={value} placeholder={info.example} aria-label={info.title}
-      aria-required="true" aria-invalid={invalid} aria-describedby={'section-' + section + '-hint' +
-        (invalid ? ' section-' + section + '-error' : '')}
-      onChange={(event) => {
-        const firstText = blocks.findIndex((block) => block.type !== 'image');
-        const next: Block[] = blocks.filter((block) => block.type === 'image');
-        next.splice(firstText === -1 ? next.length : firstText, 0, {
-          key: textBlocks[0]?.key ?? nextKey(), type: 'paragraph', runs: [{ type: 'text', text: event.target.value }],
-        });
-        update(next);
-      }} />
+    {segments.map((segment) => {
+      if (segment.type === 'image') {
+        const block = blocks[segment.index] as ImageBlock;
+        return <ImageBlockEditor key={block.key} block={block} label={'本文画像 ' + (++imageIndex)} index={segment.index}
+          blocks={blocks} images={images} issues={issues} update={update} />;
+      }
+      textIndex++;
+      const label = textCount > 1 ? `${info.title}（${textIndex}）` : info.title;
+      // Key text areas by position so the first keystroke in an empty field keeps focus.
+      return <textarea key={'text-' + textIndex} rows={5} value={proseText(blocks.slice(segment.start, segment.end))}
+        placeholder={info.example} aria-label={label}
+        aria-required="true" aria-invalid={invalid} aria-describedby={'section-' + section + '-hint' +
+          (invalid ? ' section-' + section + '-error' : '')}
+        onChange={(event) => update(editProseText(blocks, segment.start, segment.end, event.target.value))} />;
+    })}
     {hasLegacyFormatting && <p className="field-hint">以前のZIPの書式は、この欄を書き換えると普通の文章に変わります。</p>}
   </>;
 }
@@ -178,7 +216,8 @@ export function BodyEditor({ article, issues, update, uploadIntro, introProblems
       {section === 'intro' ? <IntroEditor blocks={blocks.filter((block) => block.type === 'image')}
         images={article.images} issues={issues} problems={introProblems} upload={uploadIntro} update={change} />
         : section === 'body' || section === 'overview'
-          ? <ProseField section={section} blocks={blocks} update={change} invalid={Boolean(error)} />
+          ? <ProseField section={section} blocks={blocks} images={article.images} issues={issues}
+            update={change} invalid={Boolean(error)} />
           : <BulletList section={section} blocks={blocks} update={change} invalid={Boolean(error)} />}
       {error && <p className="error-text" id={id + '-error'}>{error.message}</p>}
     </section>;

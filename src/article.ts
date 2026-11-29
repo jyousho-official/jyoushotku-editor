@@ -117,6 +117,9 @@ export function nameError(name: string): string {
   return '';
 }
 
+export const imageKey = (name: string) => name.normalize('NFC').toLowerCase();
+export const sameImageName = (a: string, b: string) => imageKey(a) === imageKey(b);
+
 export function idError(kind: Kind, id: string): string {
   if (kind === 'works') {
     return /^[a-z0-9]+$/i.test(id) ? nameError(id) : '作品IDを半角英数字で入力してください。';
@@ -190,6 +193,10 @@ export function validate(article: Article, mode: 'export' | 'import' = 'export')
     add('updatedAt', '実在する更新日を入力してください。');
   }
   const images = new Set(article.images.map((asset) => asset.name));
+  article.images.forEach((asset, index) => {
+    const other = article.images.slice(0, index).find((previous) => sameImageName(previous.name, asset.name));
+    if (other) add('images', `「${other.name}」と「${asset.name}」は大文字・小文字などの違いしかないため、WindowsやMacで上書きされます。片方を改名してください。`);
+  });
   if (article.kind === 'works') {
     if (!article.team.length) add('team', '所属班を1つ以上選んでください。');
     if (article.cover && !images.has(article.cover)) add('cover', 'カバー画像を画像棚から選んでください。');
@@ -240,7 +247,8 @@ export function releaseImages(images: Asset[]) {
   images.forEach((asset) => URL.revokeObjectURL(asset.url));
 }
 
-export async function loadImage(name: string, file: Blob, sourceName = name): Promise<Asset> {
+export async function loadImage(rawName: string, file: Blob, sourceName = rawName): Promise<Asset> {
+  const name = rawName.normalize('NFC');
   const invalidName = nameError(name);
   if (invalidName) throw new Error(`「${name}」を取り込めません。${invalidName}`);
   const imageType = (filename: string) => {

@@ -17,6 +17,7 @@ Node.js 22.12 以上で、以下を実行します。
 
 ```sh
 npm ci
+npm test
 npm run dev
 npm run build
 npm run preview

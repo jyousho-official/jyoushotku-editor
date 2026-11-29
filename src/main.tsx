@@ -3,11 +3,12 @@ import { createRoot } from 'react-dom/client';
 import { exportArchives, importArchive } from './archive';
 import {
   articleName, club, idError, imageFolder, imageUses, kindLabel, loadImage, newArticle, nextKey,
-  releaseImages, teams, validate, validDate,
+  releaseImages, sameImageName, teams, validate, validDate,
   type Article, type Asset, type Block, type Issue, type Kind, type Section, type Team, type Work,
 } from './article';
 import { BodyEditor } from './body-editor';
 import { Preview } from './preview';
+import { closeMessage, needsWarning, nextSaveState, type SaveState, type SaveEvent } from './save-state';
 import './styles.css';
 
 type Output = { name: string; url: string };
@@ -126,6 +127,7 @@ function ImageShelf({ article, change, add, remove, replace, problems, issues }:
   const replacement = useRef<Asset>(null);
   const uses = imageUses(article);
   const coverError = issues.find((issue) => issue.field === 'cover')?.message;
+  const nameIssues = issues.filter((issue) => issue.field === 'images');
   return <section className="panel shelf" id="images" aria-labelledby="images-title">
     <div className="panel-heading">
       <h2 id="images-title">画像棚 <span className="counter">{article.images.length}枚</span></h2>
@@ -140,7 +142,7 @@ function ImageShelf({ article, change, add, remove, replace, problems, issues }:
       if (!event.currentTarget.closest('fieldset:disabled')) add([...event.dataTransfer.files]);
     }}>
       <span className="upload-icon" aria-hidden="true">↑</span>
-      <button type="button" className="tool" onClick={() => selectFiles.current?.click()}>画像ファイルを選ぶ</button>
+      <button type="button" className="tool" data-error-target onClick={() => selectFiles.current?.click()}>画像ファイルを選ぶ</button>
       <span>またはここにドロップ</span>
       <input ref={selectFiles} type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple hidden
         aria-label="画像ファイル" onChange={(event) => {
@@ -155,6 +157,7 @@ function ImageShelf({ article, change, add, remove, replace, problems, issues }:
           replacement.current = null;
         }} />
     </div>
+    {nameIssues.map((issue, index) => <p className="error-text" key={index}>{issue.message}</p>)}
     {problems.length > 0 && <ul className="error-text error-list" role="alert">{problems.map((problem, index) => <li key={index}>{problem}</li>)}</ul>}
     {article.images.length > 0 && <ul className="asset-list">{article.images.map((asset) => {
       const locations = uses.get(asset.name);
@@ -194,7 +197,10 @@ function ImageShelf({ article, change, add, remove, replace, problems, issues }:
 
 function App() {
   const [article, setArticle] = useState<Article | null>(null);
-  const [dirty, setDirty] = useState(false);
+  const [saveState, setSaveState] = useState<SaveState>('clean');
+  const saveEvent = (event: SaveEvent) => setSaveState((state) => nextSaveState(state, event));
+  const dirty = saveState === 'dirty';
+  const warn = needsWarning(saveState);
   const [busy, setBusy] = useState('');
   const [message, setMessage] = useState('');
   const [imageProblems, setImageProblems] = useState<string[]>([]);
@@ -210,23 +216,23 @@ function App() {
   }
   function change(next: Article) {
     setArticle(next);
-    setDirty(true);
+    saveEvent('edit');
   }
   useEffect(() => {
-    if (!dirty) return;
+    if (!warn) return;
     function beforeUnload(event: BeforeUnloadEvent) {
       event.preventDefault();
       event.returnValue = true;
     }
     window.addEventListener('beforeunload', beforeUnload);
     return () => window.removeEventListener('beforeunload', beforeUnload);
-  }, [dirty]);
+  }, [warn]);
   function clearOutputs() {
     outputs.forEach((output) => URL.revokeObjectURL(output.url));
     setOutputs([]);
   }
   function switchArticle(next: Article | null) {
-    if (dirty && !window.confirm('まだ書き出していない変更があります。現在の記事を閉じますか？')) {
+    if (warn && !window.confirm(closeMessage(saveState))) {
       if (next) releaseImages(next.images);
       return;
     }
@@ -238,7 +244,7 @@ function App() {
     setIntroProblems([]);
     setAttempted(false);
     setBadDates({});
-    setDirty(false);
+    saveEvent('reset');
     setSession((value) => value + 1);
     window.scrollTo(0, 0);
     if (next) requestAnimationFrame(() => document.getElementById('title')?.focus({ preventScroll: true }));
@@ -266,10 +272,15 @@ function App() {
     try {
       for (const file of files) {
         try {
-          if (images.some((asset) => asset.name === file.name)) {
-            throw new Error(`「${file.name}」は画像棚にあります。既存の画像を使うか、「差し替え」を選んでください。`);
+          const name = file.name.normalize('NFC');
+          const existing = images.find((asset) => sameImageName(asset.name, name));
+          if (existing?.name === name) {
+            throw new Error(`「${name}」は画像棚にあります。既存の画像を使うか、「差し替え」を選んでください。`);
           }
-          images.push(await loadImage(file.name, file));
+          if (existing) {
+            throw new Error(`「${name}」は画像棚の「${existing.name}」と大文字・小文字などしか違わないため、WindowsやMacで上書きされます。改名してから選んでください。`);
+          }
+          images.push(await loadImage(name, file));
         } catch (error) {
           problems.push(readable(error));
         }
@@ -333,7 +344,7 @@ function App() {
       for (const download of downloads) next.push({ name: download.name, url: URL.createObjectURL(download.blob) });
       clearOutputs();
       setOutputs(next);
-      setDirty(false);
+      saveEvent('exported');
       for (const output of next) {
         const link = document.createElement('a');
         link.href = output.url;
@@ -446,10 +457,13 @@ function App() {
             {outputs.length > 0 && <div className="outputs">
               <h3 id="outputs-title" tabIndex={-1}>作成したZIP</h3>
               <p>{dirty ? '下のリンクは前回書き出した版です。' : '保存が始まらない場合は、下のリンクから個別に保存できます。'}</p>
+              {saveState === 'unconfirmed' && <p className="field-hint">2つとも保存できたら「2つのZIPを保存した」を押してください。押すまでは、閉じるときに確認が出ます。</p>}
               {outputs.map((output, index) => <div className="output" key={output.url}>
                 <a href={output.url} download={output.name}>{output.name}</a>
                 <span>{index === 0 ? '幹事が展開して内容を確認' : '再編集・サイト反映用。共有ドライブに原本を保管'}</span>
               </div>)}
+              {saveState === 'unconfirmed' && <button type="button" className="tool" onClick={() => saveEvent('confirmed')}>2つのZIPを保存した</button>}
+              {saveState === 'clean' && <p role="status">保存したことを確認しました。</p>}
             </div>}
           </section>
         </div>

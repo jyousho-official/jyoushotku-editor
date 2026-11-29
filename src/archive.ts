@@ -1,6 +1,6 @@
 import { buf as crc32 } from 'crc-32';
 import { strToU8, zipSync, type Zippable } from 'fflate';
-import { articleName, articlePath, idError, imageFolder, imageUses, limit, loadImage, releaseImages, validate,
+import { articleName, articlePath, idError, imageFolder, imageUses, limit, loadImage, releaseImages, sameImageName, validate,
   type Article, type Asset, type Kind } from './article';
 import { deserialize, serialize } from './markdown';
 
@@ -137,7 +137,16 @@ export async function importArchive(file: File): Promise<Article> {
   if (invalidId) return archiveError(invalidId);
   const article = deserialize(kind, id, decode(await extract(bytes, markdown[0]), 'Markdown'),
     new Set(files.map((entry) => entry.name)));
-  const expected = new Map([...imageUses(article)].map(([name]) => [`public${imageFolder(article)}/${name}`, name]));
+  const folder = `public${imageFolder(article)}/`;
+  const uses = imageUses(article);
+  const expected = new Map<string, string>();
+  for (const entry of files) {
+    const name = entry.name.startsWith(folder) ? entry.name.slice(folder.length).normalize('NFC') : '';
+    if (!uses.has(name)) continue;
+    const clash = [...expected].find(([, other]) => sameImageName(other, name));
+    if (clash) return archiveError(`ZIP内の「${clash[0]}」と「${entry.name}」は大文字・小文字などの違いしかありません。`);
+    expected.set(entry.name, name);
+  }
   const allowedFolders = new Set<string>();
   for (const file of [markdown[0].name, ...expected.keys()]) {
     for (let slash = file.indexOf('/'); slash !== -1; slash = file.indexOf('/', slash + 1)) {

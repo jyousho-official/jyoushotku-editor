@@ -175,7 +175,7 @@ function imageName(article: Article, path: string, where: string, available: Set
   }
   const entry = `public${imageFolder(article)}/${name}`;
   if (!available.has(entry)) fail(`${where}が参照する ${entry} がZIP内にありません。`);
-  return name;
+  return name.normalize('NFC');
 }
 
 function listBlock(node: List): Block {
