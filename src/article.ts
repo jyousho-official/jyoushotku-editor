@@ -149,7 +149,7 @@ export const sameImageName = (a: string, b: string) => imageKey(a) === imageKey(
 
 export function idError(kind: Kind, id: string): string {
   if (kind === 'works') {
-    return /^[a-z0-9]+$/i.test(id) ? nameError(id) : '作品IDを半角英数字で入力してください。';
+    return /^[a-z0-9]+$/i.test(id) ? nameError(id) : '作品ID（URLに使う名前）は半角英数字で入力してください。作品名の英語表記やローマ字がおすすめです。';
   }
   return /^news-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id) ? '' : 'お知らせの識別子が不正です。';
 }

@@ -44,9 +44,10 @@ function Basics({ article, change, issues, badDate }: {
       <textarea {...attrs('description')} rows={2} aria-required="true" placeholder="記事の内容をひとことで紹介"
         value={article.description} onChange={(event) => change({ ...article, description: event.target.value })} />
     </Field>
-    {article.kind === 'works' && <Field id="article-id" label="作品ID" required error={error('article-id')}
-      hint={idHint ? <>ファイル名 <code>{idHint}</code></> : '半角英数字で入力してください。ファイル名は小文字になります。'}>
-      <input {...attrs('article-id')} aria-required="true" value={article.id} readOnly={article.imported} placeholder="Sky2026"
+    {article.kind === 'works' && <Field id="article-id" label="作品ID（URLに使う名前）" required error={error('article-id')}
+      hint={<>作品名を英語かローマ字で（半角英数字のみ）。例：okuscroll
+        {idHint && <><br />URL <code>/works/{articleName(article)}</code>　ファイル名 <code>{idHint}</code></>}</>}>
+      <input {...attrs('article-id')} aria-required="true" value={article.id} readOnly={article.imported} placeholder="okuscroll"
         autoCapitalize="off" spellCheck={false} onChange={(event) => change({ ...article, id: event.target.value })} />
     </Field>}
     <div className="field-grid">
