@@ -4,7 +4,7 @@ import { exportArchives, importArchive } from './archive';
 import {
   articleName, club, idError, imageFolder, imageUses, kindLabel, loadImage, newArticle, nextKey,
   releaseImages, sameImageName, teams, validate, validDate,
-  type Article, type Asset, type Block, type Issue, type Kind, type Section, type Team, type Work,
+  type Article, type Asset, type Block, type Issue, type Kind, type Section, type Team,
 } from './article';
 import { BodyEditor } from './body-editor';
 import { Preview } from './preview';
@@ -33,14 +33,6 @@ function Basics({ article, change, issues, badDate }: {
   const error = (id: string) => issues.find((issue) => issue.field === id)?.message;
   const attrs = (id: string) => ({ id, 'aria-invalid': Boolean(error(id)),
     'aria-describedby': error(id) ? id + '-error' : undefined });
-  const [tag, setTag] = useState('');
-  const tagInput = useRef<HTMLInputElement>(null);
-  function addTag(work: Work) {
-    if (!tag.trim()) return;
-    change({ ...work, tags: [...work.tags, tag.trim()] });
-    setTag('');
-    tagInput.current?.focus();
-  }
   const idHint = article.id && !idError(article.kind, article.id) ? `${articleName(article)}.md` : '';
   return <section className="panel basics" aria-labelledby="basics-title">
     <div className="panel-heading"><h2 id="basics-title">基本情報</h2></div>
@@ -96,22 +88,6 @@ function Basics({ article, change, issues, badDate }: {
             onChange={(event) => change({ ...article, featured: event.target.checked })} />注目作品に指定する
         </label>
       </div>
-      <Field id="tag" label="タグ">
-        <div className="tag-input">
-          <input ref={tagInput} id="tag" placeholder="例　ゲーム制作" value={tag}
-            onChange={(event) => setTag(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
-                event.preventDefault();
-                addTag(article);
-              }
-            }} />
-          <button type="button" className="tool" disabled={!tag.trim()} onClick={() => addTag(article)}>追加</button>
-        </div>
-        {article.tags.length > 0 && <ul className="tags">{article.tags.map((name, index) =>
-          <li key={index}>{name}<button className="icon-button subtle" type="button" aria-label={`タグ ${name} を削除`}
-            onClick={() => change({ ...article, tags: article.tags.filter((_, i) => i !== index) })}>×</button></li>)}</ul>}
-      </Field>
     </>}
   </section>;
 }
@@ -207,15 +183,19 @@ function App() {
   const [introProblems, setIntroProblems] = useState<string[]>([]);
   const [outputs, setOutputs] = useState<Output[]>([]);
   const [attempted, setAttempted] = useState(false);
+  // Announce the error list assertively only right after an export attempt; later edits update it politely.
+  const [announce, setAnnounce] = useState(false);
   const [badDates, setBadDates] = useState<Record<string, boolean>>({});
   const [session, setSession] = useState(0);
   const zipInput = useRef<HTMLInputElement>(null);
   const issues = article ? validate(article) : [];
   if (badDates.updatedAt && !issues.some((issue) => issue.field === 'updatedAt')) {
-    issues.push({ field: 'updatedAt', message: '実在する更新日を入力してください。' });
+    const before = issues.filter((issue) => ['title', 'description', 'article-id', 'publishedAt'].includes(issue.field)).length;
+    issues.splice(before, 0, { field: 'updatedAt', message: '実在する更新日を入力してください。' });
   }
   function change(next: Article) {
     setArticle(next);
+    setAnnounce(false);
     saveEvent('edit');
   }
   useEffect(() => {
@@ -333,6 +313,7 @@ function App() {
     if (!article || busy) return;
     setMessage('');
     setAttempted(true);
+    setAnnounce(issues.length > 0);
     if (issues.length) {
       focusField(issues[0].field);
       return;
@@ -447,7 +428,7 @@ function App() {
           <section className="panel export-panel" aria-labelledby="export-title">
             <div className="panel-heading"><h2 id="export-title">書き出し</h2>
               <p>確認用と再編集用を、同じ版の組で共有ドライブに提出してください。</p></div>
-            {shownIssues.length > 0 && <div className="notice error-notice" role="alert">
+            {shownIssues.length > 0 && <div className="notice error-notice" role={announce ? 'alert' : undefined} aria-live={announce ? undefined : 'polite'}>
               <strong>修正が必要な項目</strong>
               <ul>{shownIssues.map((issue, index) => <li key={index}>
                 <button type="button" className="text-button" onClick={() => focusField(issue.field)}>{issue.message}</button>

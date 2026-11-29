@@ -1,6 +1,6 @@
 import { Fragment, useState } from 'react';
 import type { RootContent, PhrasingContent } from 'mdast';
-import { articleName, club, kindLabel, teams, validDate, type Article } from './article';
+import { articleName, club, kindLabel, teams, toolTags, validDate, type Article } from './article';
 import { articleBody, workLink } from './markdown';
 
 function formatDate(date: string, list = false) {
@@ -51,6 +51,7 @@ export function Preview({ article }: { article: Article }) {
   const dateIcon = <span className="site-icon calendar-icon" aria-hidden="true" />;
   const folderIcon = <span className="site-icon folder-icon" aria-hidden="true" />;
   const url = workLink(article);
+  const tags = article.kind === 'works' ? toolTags(article) : [];
   const body = articleBody(article, (name) => article.images.find((image) => image.name === name)?.url ?? '');
   const id = articleName(article);
   return <aside className="preview" aria-label="プレビュー">
@@ -95,7 +96,7 @@ export function Preview({ article }: { article: Article }) {
         <div className="preview-prose">
           {article.kind === 'works' && <div className="work-summary">
             <span>{folderIcon} <strong>所属班</strong> {team}</span>
-            {article.tags.length > 0 && <div className="preview-tags">{article.tags.map((tag, index) => <span key={index}>{tag}</span>)}</div>}
+            {tags.length > 0 && <div className="preview-tags">{tags.map((tag, index) => <span key={index}>{tag}</span>)}</div>}
           </div>}
           {body.children.length ? <Prose nodes={body.children} /> : <p className="missing-content">本文を入力すると、ここに表示されます。</p>}
           {url && <div className="work-action"><span className="preview-link" title={url} tabIndex={0}>

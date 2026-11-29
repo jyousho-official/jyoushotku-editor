@@ -22,7 +22,7 @@ export const sections = {
     hint: '何を作ったか、どんな遊び方や使い方ができるかを、初めて見る人に向けて書いてください。',
     example: '例：小型飛行機を操作するゲームです。画面をタップして障害物を避け、ゴールを目指します。',
   },
-  tools: { title: '使用した技術・ツール', hint: '使った技術や制作ソフトを、1項目ずつ入力してください。', example: '例：Unity（ゲーム制作）' },
+  tools: { title: '使用した技術・ツール', hint: '使った技術や制作ソフトを、1項目ずつ入力してください。各項目はサイトのタグにも表示されます。', example: '例：Unity（ゲーム制作）' },
   details: { title: '工夫した点', hint: '何をどう工夫したかを、1項目ずつ入力してください。', example: '例：初めての人でも操作しやすいよう、ボタンを1つに絞った。' },
 } as const;
 export type Section = keyof typeof sections;
@@ -62,7 +62,6 @@ export type Work = Common & {
   cover: string;
   imageAlt: string;
   featured: boolean;
-  tags: string[];
   workUrl: string;
 };
 export type Article = News | Work;
@@ -89,6 +88,29 @@ export function prepareBodyInputs(article: Article): Article {
   return article;
 }
 
+const tagText = (runs: Run[]) => runText(runs).replace(/\s*\n\s*/g, ' ').trim();
+
+// The site's `tags` frontmatter lists the same things as the body's tools section, so tags are derived from it.
+export function toolTags(article: Work): string[] {
+  const items = article.blocks.tools.flatMap((block) => 'items' in block ? block.items : []);
+  return [...new Set(items.map((item) => tagText(item.runs)).filter(Boolean))];
+}
+
+// Legacy archives kept tags separately; append the ones missing from the tools list so nothing is lost.
+export function mergeTags(article: Work, tags: string[]): Work {
+  const list = article.blocks.tools.find((block) => block.type === 'bullets');
+  if (!list || !('items' in list)) return article;
+  const items = list.items.filter((item) => hasText(item.runs));
+  const known = new Set(items.map((item) => tagText(item.runs)));
+  for (const tag of tags.map((value) => value.trim())) {
+    if (known.has(tag)) continue;
+    known.add(tag);
+    items.push({ key: nextKey(), runs: [{ type: 'text', text: tag }] });
+  }
+  list.items = items.length ? items : [listItem()];
+  return article;
+}
+
 export function newArticle(kind: Kind): Article {
   const now = new Date();
   const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
@@ -101,15 +123,20 @@ export function newArticle(kind: Kind): Article {
     return prepareBodyInputs({ ...common, kind, id: 'news-' + crypto.randomUUID(), updatedAt: '' });
   }
   return prepareBodyInputs({
-    ...common, kind, team: [], creator: '', cover: '', imageAlt: '', featured: false, tags: [], workUrl: '',
+    ...common, kind, team: [], creator: '', cover: '', imageAlt: '', featured: false, workUrl: '',
   });
 }
 
 export const kindLabel = { news: 'お知らせ', works: '作品紹介' };
 
+// Linux/ext4 allows 255 bytes per file name; keep a margin for tools that add suffixes.
+export const nameByteLimit = 200;
 export function nameError(name: string): string {
   if (!name || name === '.' || name === '..' || /[<>:"/\\|?*#%\p{Cc}]/u.test(name) || /[. ]$/.test(name)) {
     return 'パス区切り、制御文字、<>:"|?*#% や、末尾の点・半角空白を除いてください。';
+  }
+  if (new TextEncoder().encode(name).length > nameByteLimit) {
+    return `名前が長すぎます（UTF-8で${nameByteLimit}バイトまで。日本語ならおよそ66文字まで）。短い名前に変えてください。`;
   }
   if (/^(?:con|prn|aux|nul|conin$|conout$|com[1-9¹²³]|lpt[1-9¹²³])$/i.test(name.split('.')[0].trimEnd())) {
     return 'Windows の予約名です。別の名前を指定してください。';
@@ -186,21 +213,14 @@ export function validate(article: Article, mode: 'export' | 'import' = 'export')
   const add = (field: string, message: string) => issues.push({ field, message });
   if (!article.title.trim()) add('title', 'タイトルを入力してください。');
   if (!article.description.trim()) add('description', '一覧に載せる説明を入力してください。');
-  if (!validDate(article.publishedAt)) add('publishedAt', '実在する公開日を入力してください。');
   const identityError = idError(article.kind, article.id);
   if (identityError) add('article-id', identityError);
+  if (!validDate(article.publishedAt)) add('publishedAt', '実在する公開日を入力してください。');
   if (article.kind === 'news' && article.updatedAt && !validDate(article.updatedAt)) {
     add('updatedAt', '実在する更新日を入力してください。');
   }
   const images = new Set(article.images.map((asset) => asset.name));
-  article.images.forEach((asset, index) => {
-    const other = article.images.slice(0, index).find((previous) => sameImageName(previous.name, asset.name));
-    if (other) add('images', `「${other.name}」と「${asset.name}」は大文字・小文字などの違いしかないため、WindowsやMacで上書きされます。片方を改名してください。`);
-  });
-  if (article.kind === 'works') {
-    if (!article.team.length) add('team', '所属班を1つ以上選んでください。');
-    if (article.cover && !images.has(article.cover)) add('cover', 'カバー画像を画像棚から選んでください。');
-  }
+  if (article.kind === 'works' && !article.team.length) add('team', '所属班を1つ以上選んでください。');
 
   for (const section of articleSections(article.kind)) {
     const blocks = article.blocks[section];
@@ -240,6 +260,12 @@ export function validate(article: Article, mode: 'export' | 'import' = 'export')
   if (article.kind === 'works' && article.workUrl.trim() && !validUrl(article.workUrl.trim())) {
     add('workUrl', 'http:// または https:// で始まる絶対URLを1つ入力してください。');
   }
+  // The image shelf and cover come last on screen.
+  article.images.forEach((asset, index) => {
+    const other = article.images.slice(0, index).find((previous) => sameImageName(previous.name, asset.name));
+    if (other) add('images', `「${other.name}」と「${asset.name}」は大文字・小文字などの違いしかないため、WindowsやMacで上書きされます。片方を改名してください。`);
+  });
+  if (article.kind === 'works' && article.cover && !images.has(article.cover)) add('cover', 'カバー画像を画像棚から選んでください。');
   return issues;
 }
 

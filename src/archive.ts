@@ -213,5 +213,8 @@ export async function exportArchives(article: Article): Promise<[Download, Downl
   canonical.images = images;
   const roundtripIssues = validate(canonical);
   if (roundtripIssues.length) return archiveError(roundtripIssues[0].message);
+  if (serialize(canonical, false) !== utf8.decode(content[1]) || serialize(canonical, true) !== utf8.decode(content[0])) {
+    return archiveError('書き出す内容を読み込み直すと元と一致しないため、書き出しを止めました。入力内容を確認し、解決しない場合は管理係に連絡してください。');
+  }
   return [make(true), make(false)];
 }

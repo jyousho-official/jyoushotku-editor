@@ -72,10 +72,10 @@ code, .route, .filename { font-family: var(--mono); overflow-wrap: anywhere; }
 h2 .required { margin-inline-start: 0; }
 .field + .field, .field-grid + .field, .field + .field-grid, .cover-fields { margin-top: 15px; }
 .field > label, .team-field legend { display: block; margin: 0 0 6px; font-size: .86rem; font-weight: 650; }
-.field-grid, .tag-input, .image-insert { display: grid; gap: 10px; }
+.field-grid, .image-insert { display: grid; gap: 10px; }
 .field-grid { grid-template-columns: 1fr 1fr; }
 .field-grid .field { margin: 0; }
-.tag-input, .image-insert { grid-template-columns: minmax(0, 1fr) auto; }
+.image-insert { grid-template-columns: minmax(0, 1fr) auto; }
 input:not([type=checkbox], [type=file]), textarea, select { width: 100%; min-width: 0; min-height: 39px; color: var(--ink); background: #fff; border: 1px solid #c7d2e3; border-radius: 7px; padding: 8px 10px; }
 input[readonly] { background: #f1f4fa; }
 input::placeholder, textarea::placeholder { color: #60718b; }
@@ -84,12 +84,10 @@ input[aria-invalid=true], textarea[aria-invalid=true], select[aria-invalid=true]
 input[type=checkbox] { accent-color: var(--blue); width: 1em; height: 1em; flex: none; margin: 0; }
 .field-hint { color: var(--muted); font-size: .78rem; line-height: 1.55; margin-top: 6px; }
 .team-field { min-width: 0; border: 0; padding: 0; margin: 0; }
-.team-options, .tags, .tools { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.team-options, .tools { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .chip, .field > label.check { display: inline-flex; align-items: center; gap: 6px; }
 .chip { border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; font-size: .82rem; cursor: pointer; }
 .chip:has(input:checked) { border-color: #a5b8e4; background: #f0f4ff; }
-.tags { list-style: none; padding: 0; margin-top: 8px; }
-.tags li { display: flex; align-items: center; gap: 3px; border: 1px solid #d5dff4; color: var(--blue-dark); padding-left: 7px; border-radius: 7px; overflow-wrap: anywhere; font-size: .82rem; }
 
 .tool, .quiet, .icon-button, .primary { border-radius: 7px; font-weight: 650; }
 .tool, .quiet { font-size: .82rem; min-height: 34px; padding: 6px 10px; }

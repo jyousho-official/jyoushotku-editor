@@ -5,7 +5,7 @@ import { gfm } from 'micromark-extension-gfm';
 import type { Heading, List, PhrasingContent, Root, RootContent } from 'mdast';
 import { isMap, parseDocument, stringify, visit } from 'yaml';
 import {
-  articleName, articleSections, imageFolder, nameError, newArticle, nextKey, prepareBodyInputs, sections, teams, validInlineUrl, validUrl, workSections,
+  articleName, articleSections, imageFolder, mergeTags, nameError, newArticle, toolTags, nextKey, prepareBodyInputs, sections, teams, validInlineUrl, validUrl, workSections,
   type Article, type Block, type Kind, type Run, type Team,
 } from './article';
 
@@ -107,6 +107,12 @@ export function articleBody(article: Article, imagePath: ImagePath): Root {
   return { type: 'root', children };
 }
 
+// The site's work-url plugin reads the paragraph text. A bare URL like `?a=1&copy;=2` turns into `©` when the
+// parser has no GFM autolinks, so URLs with entity-like text are written as `<url>`, which every parser keeps literal.
+const entityLike = /&(?:#\d+|#x[\da-f]+|[a-z][a-z\d]*);/i;
+const escapeWorkUrl = (url: string) => entityLike.test(url) ? `<${url}>` : url;
+const unescapeWorkUrl = (line: string) => /^<[^<>]*>$/.test(line) ? line.slice(1, -1) : line;
+
 export function workLink(article: Article): string {
   if (article.kind !== 'works') return '';
   const value = article.workUrl.trim();
@@ -130,14 +136,15 @@ export function serialize(article: Article, review: boolean): string {
       if (article.imageAlt.trim()) data.imageAlt = article.imageAlt;
     }
     if (article.featured) data.featured = true;
-    if (article.tags.length) data.tags = article.tags;
+    const tags = toolTags(article);
+    if (tags.length) data.tags = tags;
   }
   const markdown = toMarkdown(articleBody(article, imagePath), {
     bullet: '-', extensions: [gfmToMarkdown()], unsafe: smartPunctuationEscapes,
   });
   const url = workLink(article);
   return `---\n${stringify(data, { lineWidth: 0, defaultStringType: 'QUOTE_DOUBLE', defaultKeyType: 'PLAIN' })}---\n\n${markdown}` +
-    (url ? `\n## URL\n\n${url}\n` : '');
+    (url ? `\n## URL\n\n${escapeWorkUrl(url)}\n` : '');
 }
 
 function fail(message: string): never {
@@ -195,7 +202,7 @@ const plainHeading = (node: RootContent) => node.type === 'heading' && node.dept
 
 function splitWorkUrl(body: string): { markdown: string; url: string } {
   const lines = body.trimEnd().split('\n');
-  const url = lines.at(-1) ?? '';
+  const url = unescapeWorkUrl(lines.at(-1) ?? '');
   if (lines.at(-3) === '## URL' && lines.at(-2) === '' && validUrl(url)) {
     return { markdown: lines.slice(0, -3).join('\n'), url };
   }
@@ -269,6 +276,7 @@ export function deserialize(kind: Kind, id: string, input: string, available: Se
     return value;
   }
   const article = newArticle(kind);
+  let legacyTags: string[] = [];
   article.id = id;
   article.imported = true;
   article.title = readString('title');
@@ -289,7 +297,7 @@ export function deserialize(kind: Kind, id: string, input: string, available: Se
     if (!Array.isArray(tags) || tags.some((tag) => typeof tag !== 'string' || !tag.trim())) {
       return fail('frontmatter の「tags」に空欄を含まない文字列の配列を指定してください。');
     }
-    article.tags = tags;
+    legacyTags = tags;
     const cover = readString('image', true);
     article.imageAlt = readString('imageAlt', true);
     if (cover) article.cover = imageName(article, cover, 'カバー画像', available);
@@ -297,5 +305,6 @@ export function deserialize(kind: Kind, id: string, input: string, available: Se
   }
   if (id !== articleName(article)) fail('Markdownの識別子は小文字で指定してください。');
   unpackBody(article, source.slice(match[0].length), available);
-  return prepareBodyInputs(article);
+  prepareBodyInputs(article);
+  return article.kind === 'works' ? mergeTags(article, legacyTags) : article;
 }
