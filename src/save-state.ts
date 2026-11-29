@@ -1,4 +1,4 @@
-// 'unconfirmed' means ZIPs were generated but the member has not confirmed that both were saved.
+// 'unconfirmed' means a ZIP was generated but the member has not confirmed it was saved.
 export type SaveState = 'clean' | 'dirty' | 'unconfirmed';
 export type SaveEvent = 'edit' | 'exported' | 'confirmed' | 'reset';
 
@@ -15,6 +15,6 @@ export const needsWarning = (state: SaveState) => state !== 'clean';
 
 export function closeMessage(state: SaveState): string {
   return state === 'unconfirmed'
-    ? '書き出したZIPを2つとも保存したことが確認されていません。現在の記事を閉じますか？'
+    ? '書き出したZIPを保存したことが確認されていません。現在の記事を閉じますか？'
     : 'まだ書き出していない変更があります。現在の記事を閉じますか？';
 }

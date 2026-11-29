@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { exportArchives, importArchive } from './archive';
+import { exportArchive, importArchive } from './archive';
 import {
-  articleName, club, idError, imageFolder, imageUses, kindLabel, loadImage, newArticle, nextKey,
+  articleName, club, idError, imageUses, kindLabel, loadImage, newArticle,
   releaseImages, sameImageName, teams, validate, validDate,
   type Article, type Asset, type Block, type Issue, type Kind, type Section, type Team,
 } from './article';
-import { BodyEditor } from './body-editor';
+import { BodyEditor, type ImageProblems, type ImageUpload } from './body-editor';
 import { Preview } from './preview';
 import { closeMessage, needsWarning, nextSaveState, type SaveState, type SaveEvent } from './save-state';
 import './styles.css';
@@ -66,14 +66,7 @@ function Basics({ article, change, issues, badDate }: {
         <input id="creator" value={article.creator} placeholder={club} onChange={(event) => change({ ...article, creator: event.target.value })} />
       </Field>}
     </div>
-    <Field id="visibility" label="公開状態">
-      <select id="visibility" value={article.draft ? 'draft' : 'public'}
-        onChange={(event) => change({ ...article, draft: event.target.value === 'draft' })}>
-        <option value="draft">下書き（サイトに表示されません）</option>
-        <option value="public">公開用</option>
-      </select>
-    </Field>
-    {article.kind === 'works' && <>
+    {article.kind === 'works' &&
       <fieldset className="field team-field" id="team" tabIndex={-1} aria-describedby={error('team') ? 'team-error' : undefined}>
         <legend>所属班<span className="required">必須</span></legend>
         <div className="team-options">{(Object.keys(teams) as Team[]).map((team) => <label key={team} className="chip">
@@ -82,94 +75,15 @@ function Basics({ article, change, issues, badDate }: {
           })} />{teams[team]}
         </label>)}</div>
         {error('team') && <p id="team-error" className="error-text">{error('team')}</p>}
-      </fieldset>
-      <div className="field">
-        <label className="check" htmlFor="featured">
-          <input id="featured" type="checkbox" checked={article.featured}
-            onChange={(event) => change({ ...article, featured: event.target.checked })} />注目作品に指定する
-        </label>
-      </div>
-    </>}
+      </fieldset>}
   </section>;
 }
 
-function ImageShelf({ article, change, add, remove, replace, problems, issues }: {
-  article: Article; change: (article: Article) => void;
-  add: (files: File[]) => void; remove: (asset: Asset) => void;
-  replace: (asset: Asset, file: File) => void; problems: string[]; issues: Issue[];
-}) {
-  const [drag, setDrag] = useState(false);
-  const selectFiles = useRef<HTMLInputElement>(null);
-  const replaceFile = useRef<HTMLInputElement>(null);
-  const replacement = useRef<Asset>(null);
-  const uses = imageUses(article);
-  const coverError = issues.find((issue) => issue.field === 'cover')?.message;
-  const nameIssues = issues.filter((issue) => issue.field === 'images');
-  return <section className="panel shelf" id="images" aria-labelledby="images-title">
-    <div className="panel-heading">
-      <h2 id="images-title">画像棚 <span className="counter">{article.images.length}枚</span></h2>
-      <p>JPEG・PNG・WebP。{article.kind === 'works' ? '冒頭とカバー' : '冒頭'}で使う画像を登録します。</p>
-    </div>
-    <div className={'dropzone' + (drag ? ' dragging' : '')} onDragOver={(event) => {
-      event.preventDefault();
-      if (!event.currentTarget.closest('fieldset:disabled')) setDrag(true);
-    }} onDragLeave={() => setDrag(false)} onDrop={(event) => {
-      event.preventDefault();
-      setDrag(false);
-      if (!event.currentTarget.closest('fieldset:disabled')) add([...event.dataTransfer.files]);
-    }}>
-      <span className="upload-icon" aria-hidden="true">↑</span>
-      <button type="button" className="tool" data-error-target onClick={() => selectFiles.current?.click()}>画像ファイルを選ぶ</button>
-      <span>またはここにドロップ</span>
-      <input ref={selectFiles} type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple hidden
-        aria-label="画像ファイル" onChange={(event) => {
-          add([...event.currentTarget.files ?? []]);
-          event.currentTarget.value = '';
-        }} />
-      <input ref={replaceFile} type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" hidden
-        aria-label="差し替え画像ファイル" onChange={(event) => {
-          const file = event.currentTarget.files?.[0];
-          if (file && replacement.current) replace(replacement.current, file);
-          event.currentTarget.value = '';
-          replacement.current = null;
-        }} />
-    </div>
-    {nameIssues.map((issue, index) => <p className="error-text" key={index}>{issue.message}</p>)}
-    {problems.length > 0 && <ul className="error-text error-list" role="alert">{problems.map((problem, index) => <li key={index}>{problem}</li>)}</ul>}
-    {article.images.length > 0 && <ul className="asset-list">{article.images.map((asset) => {
-      const locations = uses.get(asset.name);
-      return <li key={asset.name}>
-        <img src={asset.url} alt="" />
-        <div className="asset-info">
-          <div className="filename">{asset.name}</div>
-          <span>{locations?.join('、') ?? '未使用・出力対象外'}</span>
-          <div className="tools">
-            <button type="button" className="tool" aria-label={`${asset.name} を差し替え`} onClick={() => {
-              replacement.current = asset;
-              replaceFile.current?.click();
-            }}>差し替え</button>
-            <button type="button" className="tool" aria-label={`${asset.name} を削除`} disabled={Boolean(locations)}
-              title={locations ? '使用箇所から外すと削除できます' : '画像棚から削除'} onClick={() => remove(asset)}>削除</button>
-          </div>
-        </div>
-      </li>;
-    })}</ul>}
-    {article.kind === 'works' && <div className="cover-fields">
-      <Field id="cover" label="カバー画像" error={coverError}>
-        <select id="cover" value={article.cover} aria-invalid={Boolean(coverError)}
-          onChange={(event) => change({ ...article, cover: event.target.value })}>
-          <option value="">指定しない</option>
-          {article.images.map((asset) => <option key={asset.name}>{asset.name}</option>)}
-        </select>
-      </Field>
-      {article.cover && <Field id="image-alt" label="カバー画像の説明">
-        <input id="image-alt" value={article.imageAlt} placeholder="画像に写っている内容"
-          onChange={(event) => change({ ...article, imageAlt: event.target.value })} />
-      </Field>}
-    </div>}
-    {article.images.length > 0 && article.id && !idError(article.kind, article.id) &&
-      <p className="field-hint">格納先 <code>public{imageFolder(article)}/</code></p>}
-  </section>;
+async function sameImageContents(stored: Blob, file: File): Promise<boolean> {
+  if (stored.size !== file.size) return false;
+  const [before, after] = await Promise.all([stored.arrayBuffer(), file.arrayBuffer()]);
+  const newBytes = new Uint8Array(after);
+  return new Uint8Array(before).every((byte, i) => byte === newBytes[i]);
 }
 
 function App() {
@@ -180,9 +94,8 @@ function App() {
   const warn = needsWarning(saveState);
   const [busy, setBusy] = useState('');
   const [message, setMessage] = useState('');
-  const [imageProblems, setImageProblems] = useState<string[]>([]);
-  const [introProblems, setIntroProblems] = useState<string[]>([]);
-  const [outputs, setOutputs] = useState<Output[]>([]);
+  const [imageProblems, setImageProblems] = useState<ImageProblems>({});
+  const [output, setOutput] = useState<Output | null>(null);
   const [attempted, setAttempted] = useState(false);
   // Announce the error list assertively only right after an export attempt; later edits update it politely.
   const [announce, setAnnounce] = useState(false);
@@ -195,7 +108,10 @@ function App() {
     issues.splice(before, 0, { field: 'updatedAt', message: '実在する更新日を入力してください。' });
   }
   function change(next: Article) {
-    setArticle(next);
+    const uses = imageUses(next);
+    const images = next.images.filter((image) => uses.has(image.name));
+    releaseImages(next.images.filter((image) => !uses.has(image.name)));
+    setArticle({ ...next, images });
     setAnnounce(false);
     saveEvent('edit');
   }
@@ -208,9 +124,9 @@ function App() {
     window.addEventListener('beforeunload', beforeUnload);
     return () => window.removeEventListener('beforeunload', beforeUnload);
   }, [warn]);
-  function clearOutputs() {
-    outputs.forEach((output) => URL.revokeObjectURL(output.url));
-    setOutputs([]);
+  function clearOutput() {
+    if (output) URL.revokeObjectURL(output.url);
+    setOutput(null);
   }
   function switchArticle(next: Article | null) {
     if (warn && !window.confirm(closeMessage(saveState))) {
@@ -218,11 +134,10 @@ function App() {
       return;
     }
     if (article) releaseImages(article.images);
-    clearOutputs();
+    clearOutput();
     setArticle(next);
     setMessage('');
-    setImageProblems([]);
-    setIntroProblems([]);
+    setImageProblems({});
     setAttempted(false);
     setBadDates({});
     saveEvent('reset');
@@ -243,64 +158,59 @@ function App() {
       setBusy('');
     }
   }
-  async function addImages(files: File[], attachToIntro = false) {
+  const uploadImages: ImageUpload = async (files, target, place, replace) => {
     if (!article || !files.length || busy) return;
     setBusy('画像を読み込み中…');
-    const showProblems = attachToIntro ? setIntroProblems : setImageProblems;
+    const showProblems = (problems: string[]) =>
+      setImageProblems((current) => ({ ...current, [target]: problems }));
     showProblems([]);
     const images = [...article.images];
-    const problems = [];
+    const created: Asset[] = [];
+    const replaced: Asset[] = [];
+    const names: string[] = [];
+    const problems: string[] = [];
     try {
       for (const file of files) {
         try {
           const name = file.name.normalize('NFC');
-          const existing = images.find((asset) => sameImageName(asset.name, name));
-          if (existing?.name === name) {
-            throw new Error(`「${name}」は画像棚にあります。既存の画像を使うか、「差し替え」を選んでください。`);
+          const index = images.findIndex((image) => sameImageName(image.name, name));
+          const existing = images[index];
+          if (existing && existing.name !== name) {
+            throw new Error(`「${name}」は「${existing.name}」と大文字・小文字などしか違いません。別の名前にしてください。`);
           }
-          if (existing) {
-            throw new Error(`「${name}」は画像棚の「${existing.name}」と大文字・小文字などしか違わないため、WindowsやMacで上書きされます。改名してから選んでください。`);
+          if (existing && existing.name !== replace) {
+            if (!await sameImageContents(existing.blob, file)) {
+              throw new Error(`「${name}」は同じ名前の別の画像が使われています。ファイル名を変えてください。`);
+            }
+          } else {
+            const asset = await loadImage(name, file);
+            created.push(asset);
+            if (existing) {
+              replaced.push(existing);
+              images[index] = asset;
+            } else {
+              images.push(asset);
+            }
           }
-          images.push(await loadImage(name, file));
+          names.push(name);
         } catch (error) {
           problems.push(readable(error));
         }
       }
-      if (images.length > article.images.length) {
-        if (attachToIntro) {
-          const added: Block[] = images.slice(article.images.length).map((image) => ({
-            key: nextKey(), type: 'image', name: image.name, alt: '',
-          }));
-          change({ ...article, images, blocks: { ...article.blocks, intro: [...article.blocks.intro, ...added] } });
-          focusField('block-' + added[0].key);
-        } else {
-          change({ ...article, images });
-        }
+      if (names.length) {
+        const { value, focus } = place({ ...article, images }, names);
+        change(value);
+        releaseImages(replaced);
+        if (focus) focusField(focus);
       }
       showProblems(problems);
-    } finally {
-      setBusy('');
-    }
-  }
-  async function replaceImage(asset: Asset, file: File) {
-    if (!article || busy) return;
-    setBusy('画像を読み込み中…');
-    setImageProblems([]);
-    try {
-      const replacement = await loadImage(asset.name, file, file.name);
-      releaseImages([asset]);
-      change({ ...article, images: article.images.map((image) => image === asset ? replacement : image) });
     } catch (error) {
-      setImageProblems([`「${file.name}」を差し替えに使えません。${readable(error)} 同じ形式の画像を選んでください。`]);
+      releaseImages(created);
+      showProblems([...problems, readable(error)]);
     } finally {
       setBusy('');
     }
-  }
-  function removeImage(asset: Asset) {
-    if (!article || imageUses(article).has(asset.name)) return;
-    releaseImages([asset]);
-    change({ ...article, images: article.images.filter((image) => image !== asset) });
-  }
+  };
   function focusField(id: string) {
     requestAnimationFrame(() => {
       const target = document.getElementById(id);
@@ -319,25 +229,26 @@ function App() {
       focusField(issues[0].field);
       return;
     }
-    setBusy('2つのZIPを作成中…');
-    let next: Output[] = [];
+    setBusy('ZIPを作成中…');
+    let next: Output | undefined;
     try {
-      const downloads = await exportArchives(article);
-      for (const download of downloads) next.push({ name: download.name, url: URL.createObjectURL(download.blob) });
-      clearOutputs();
-      setOutputs(next);
-      saveEvent('exported');
-      for (const output of next) {
-        const link = document.createElement('a');
-        link.href = output.url;
-        link.download = output.name;
-        document.body.append(link);
+      const file = await exportArchive(article);
+      next = { name: file.name, url: URL.createObjectURL(file.blob) };
+      const link = document.createElement('a');
+      link.href = next.url;
+      link.download = next.name;
+      document.body.append(link);
+      try {
         link.click();
+      } finally {
         link.remove();
       }
-      requestAnimationFrame(() => document.getElementById('outputs-title')?.focus());
+      clearOutput();
+      setOutput(next);
+      saveEvent('exported');
+      requestAnimationFrame(() => document.getElementById('output-title')?.focus());
     } catch (error) {
-      next.forEach((output) => URL.revokeObjectURL(output.url));
+      if (next) URL.revokeObjectURL(next.url);
       setMessage(`ZIPを作成できませんでした。${readable(error)}`);
       focusField('import-error');
     } finally {
@@ -391,7 +302,7 @@ function App() {
           if (files.length === 1) void open(files[0]);
           else if (files.length > 1) setMessage('再編集用ZIPを1つ選んでください。');
         }}>
-        <div><h2 id="open-title">再編集</h2><p>「解凍厳禁_…zip」を選ぶか、ここにドロップします。</p></div>
+        <div><h2 id="open-title">再編集</h2><p>書き出したZIPを選ぶか、ここにドロップします。</p></div>
         <button type="button" className="tool" disabled={Boolean(busy)} onClick={() => zipInput.current?.click()}>再編集用ZIPを開く</button>
       </section>
       {message && <p className="notice error-notice" id="import-error" role="alert" tabIndex={-1}>{message}</p>}
@@ -412,7 +323,7 @@ function App() {
             <Basics article={article} change={change} issues={shownIssues}
               badDate={(field, value) => setBadDates((current) => ({ ...current, [field]: value }))} />
             <BodyEditor article={article} issues={shownIssues}
-              uploadIntro={(files) => addImages(files, true)} introProblems={introProblems}
+              upload={uploadImages} problems={imageProblems}
               update={(section: Section, blocks: Block[]) => change({ ...article, blocks: { ...article.blocks, [section]: blocks } })} />
             {article.kind === 'works' && <section className="panel" aria-labelledby="work-url-title">
               <div className="panel-heading"><h2 id="work-url-title">作品URL</h2>
@@ -423,29 +334,22 @@ function App() {
                   onChange={(event) => change({ ...article, workUrl: event.target.value })} />
               </Field>
             </section>}
-            <ImageShelf article={article} change={change} add={addImages} remove={removeImage} replace={replaceImage}
-              problems={imageProblems} issues={shownIssues} />
           </fieldset>
           <section className="panel export-panel" aria-labelledby="export-title">
             <div className="panel-heading"><h2 id="export-title">書き出し</h2>
-              <p>確認用と再編集用を、同じ版の組で共有ドライブに提出してください。</p></div>
+              <p>書き出したZIPを共有ドライブに提出してください。同じZIPから再編集できます。</p></div>
             {shownIssues.length > 0 && <div className="notice error-notice" role={announce ? 'alert' : undefined} aria-live={announce ? undefined : 'polite'}>
               <strong>修正が必要な項目</strong>
               <ul>{shownIssues.map((issue, index) => <li key={index}>
                 <button type="button" className="text-button" onClick={() => focusField(issue.field)}>{issue.message}</button>
               </li>)}</ul>
             </div>}
-            <button type="button" className="primary" disabled={Boolean(busy)} onClick={download}>↓ 2つのZIPをダウンロード</button>
-            {outputs.length > 0 && <div className="outputs">
-              <h3 id="outputs-title" tabIndex={-1}>作成したZIP</h3>
-              <p>{dirty ? '下のリンクは前回書き出した版です。' : '保存が始まらない場合は、下のリンクから個別に保存できます。'}</p>
-              {saveState === 'unconfirmed' && <p className="field-hint">2つとも保存できたら「2つのZIPを保存した」を押してください。押すまでは、閉じるときに確認が出ます。</p>}
-              {outputs.map((output, index) => <div className="output" key={output.url}>
-                <a href={output.url} download={output.name}>{output.name}</a>
-                <span>{index === 0 ? '幹事が展開して内容を確認' : '再編集・サイト反映用。共有ドライブに原本を保管'}</span>
-              </div>)}
-              {saveState === 'unconfirmed' && <button type="button" className="tool" onClick={() => saveEvent('confirmed')}>2つのZIPを保存した</button>}
-              {saveState === 'clean' && <p role="status">保存したことを確認しました。</p>}
+            <button type="button" className="primary" disabled={Boolean(busy)} onClick={download}>↓ ZIPをダウンロード</button>
+            {output && <div className="outputs">
+              <h3 id="output-title" tabIndex={-1}>作成したZIP</h3>
+              <p>{dirty ? '下のリンクは前回書き出した版です。' : '保存が始まらない場合は、下のリンクから保存できます。'}</p>
+              <div className="output"><a href={output.url} download={output.name}>{output.name}</a></div>
+              {saveState === 'unconfirmed' && <button type="button" className="tool" onClick={() => saveEvent('confirmed')}>ZIPを保存した</button>}
             </div>}
           </section>
         </div>

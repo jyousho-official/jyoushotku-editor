@@ -24,7 +24,7 @@ describe('work URL as read by the site plugin', () => {
   it.each(['https://ex.com/?a=1&copy;=2', 'https://ex.com/?a=1&amp;b=2', 'https://youtu.be/x?si=a&t=10', 'https://example.com/a_b'])('%s', (url) => {
     const article = work(['p.png']);
     article.workUrl = url;
-    const md = serialize(article, false);
+    const md = serialize(article);
     // Satteri's GFM settings are not visible from here, so the button URL must survive both parser modes.
     expect(siteButtonUrl(md, true)).toBe(url);
     expect(siteButtonUrl(md, false)).toBe(url);
@@ -43,11 +43,11 @@ describe('file name length', () => {
 });
 
 describe('validation order follows the screen', () => {
-  it('ID before date, sections before URL, image shelf last', () => {
+  it('ID before date and sections before URL', () => {
     const article = work(['p.png']);
-    Object.assign(article, { id: '', publishedAt: '', team: [], workUrl: 'ftp://x', cover: 'gone.png' });
+    Object.assign(article, { id: '', publishedAt: '', team: [], workUrl: 'ftp://x' });
     article.blocks.tools = [];
     const fields = validate(article).map((issue) => issue.field);
-    expect(fields).toEqual(['article-id', 'publishedAt', 'team', 'section-tools', 'workUrl', 'cover']);
+    expect(fields).toEqual(['article-id', 'publishedAt', 'team', 'section-tools', 'workUrl']);
   });
 });

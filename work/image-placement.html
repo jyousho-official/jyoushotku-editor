@@ -1,0 +1,124 @@
+<div id="image-placement-options" class="viz-carousel viz-dotted-background" aria-label="本文画像の挿入案" data-previous-label="前の案" data-next-label="次の案">
+  <section data-variant="カーソル位置" aria-label="カーソル位置に挿入">
+    <div class="edit-card" id="mock-caret">
+      <header><h2>本文</h2><button type="button">＋ 画像を挿入</button></header>
+      <textarea aria-label="本文" rows="4">受付は13時からです。
+会場は2階です。</textarea>
+      <figure hidden><i data-lucide="image" aria-hidden="true"></i> 会場案内.png</figure>
+      <textarea aria-label="画像のあとの本文" rows="2" hidden></textarea>
+    </div>
+  </section>
+  <section data-variant="段落の間" aria-label="段落の間に挿入" hidden>
+    <div class="edit-card" id="mock-paragraph">
+      <h2>本文</h2>
+      <textarea aria-label="最初の段落" rows="2">受付は13時からです。</textarea>
+      <button type="button" aria-label="最初の段落のあとに画像を挿入">＋ ここに画像を挿入</button>
+      <textarea aria-label="次の段落" rows="2">会場は2階です。</textarea>
+      <button type="button" aria-label="次の段落のあとに画像を挿入">＋ ここに画像を挿入</button>
+      <figure hidden><i data-lucide="image" aria-hidden="true"></i> 会場案内.png</figure>
+    </div>
+  </section>
+  <section data-variant="画像棚から指定" aria-label="画像棚から挿入先を指定" hidden>
+    <div class="edit-card" id="mock-shelf">
+      <h2>画像棚</h2>
+      <figure><i data-lucide="image" aria-hidden="true"></i> 会場案内.png</figure>
+      <div class="destination">
+        <label>本文の挿入先
+          <select>
+            <option value="0">本文の先頭</option>
+            <option value="1" selected>「受付は13時からです。」のあと</option>
+            <option value="2">「会場は2階です。」のあと</option>
+          </select>
+        </label>
+        <button type="button">本文へ挿入</button>
+      </div>
+      <div class="body-preview">
+        <h3>本文プレビュー</h3>
+        <p>受付は13時からです。</p>
+        <p>会場は2階です。</p>
+        <figure data-preview-image hidden><i data-lucide="image" aria-hidden="true"></i> 会場案内.png</figure>
+      </div>
+    </div>
+  </section>
+</div>
+<style>
+  #image-placement-options {
+    --paper: light-dark(#fff, #1a2030);
+    --field: light-dark(#f7f9fc, #222a3c);
+    --ink: light-dark(#19294b, #edf2ff);
+    --rule: light-dark(#d9e3f3, #42516a);
+    --ink-blue: light-dark(#2449a0, #c2d4ff);
+    color: var(--ink);
+  }
+  #image-placement-options > section { min-height: 390px; padding: 16px 10px 0; }
+  #image-placement-options .edit-card {
+    max-width: 560px; margin: 0 auto; padding: 16px;
+    display: grid; gap: 10px; box-sizing: border-box;
+    background: var(--paper); border: 1px solid var(--rule); border-radius: 14px;
+    font-family: system-ui, sans-serif;
+  }
+  #image-placement-options :is(header,.destination) {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+  }
+  #image-placement-options :is(h2,h3,p,figure) { margin: 0; }
+  #image-placement-options .edit-card :is(button,textarea,select) {
+    background: var(--field); color: var(--ink); border: 1px solid var(--rule);
+    padding: 8px 10px; border-radius: 8px; font: inherit; box-sizing: border-box;
+  }
+  #image-placement-options .edit-card button { color: var(--ink-blue); justify-self: start; }
+  #image-placement-options textarea { resize: vertical; width: 100%; }
+  #image-placement-options figure {
+    display: flex; align-items: center; gap: 8px; padding: 9px 10px;
+    background: var(--field); border-radius: 8px;
+  }
+  #image-placement-options [hidden] { display: none; }
+  #image-placement-options label { display: grid; gap: 5px; min-width: 0; }
+  #image-placement-options .destination { align-items: end; }
+  #image-placement-options select { max-width: 100%; }
+  #image-placement-options .body-preview {
+    display: grid; gap: 7px; border-top: 1px solid var(--rule); padding-top: 8px;
+  }
+  @media (max-width: 480px) {
+    #image-placement-options > section { min-height: 455px; }
+    #image-placement-options .edit-card { padding: 12px; }
+  }
+  @media (pointer: coarse) {
+    #image-placement-options .edit-card :is(button, select) { min-height: 44px; }
+  }
+</style>
+<script>
+  (() => {
+    const root = document.getElementById('image-placement-options');
+    const caret = root.querySelector('#mock-caret');
+    const [before, after] = caret.querySelectorAll('textarea');
+    const insert = caret.querySelector('button');
+    insert.addEventListener('click', () => {
+      const split = before.selectionEnd;
+      after.value = before.value.slice(split);
+      before.value = before.value.slice(0, split);
+      caret.querySelector('figure').hidden = false;
+      after.hidden = false;
+      insert.disabled = true;
+      after.focus();
+    });
+
+    const paragraphs = root.querySelector('#mock-paragraph');
+    const image = paragraphs.querySelector('figure');
+    paragraphs.querySelectorAll('button').forEach(button => {
+      button.addEventListener('click', () => {
+        button.after(image);
+        image.hidden = false;
+      });
+    });
+
+    const shelf = root.querySelector('#mock-shelf');
+    const previewImage = shelf.querySelector('[data-preview-image]');
+    const lines = shelf.querySelectorAll('.body-preview p');
+    shelf.querySelector('button').addEventListener('click', () => {
+      const position = Number(shelf.querySelector('select').value);
+      if (position === 0) lines[0].before(previewImage);
+      else lines[position - 1].after(previewImage);
+      previewImage.hidden = false;
+    });
+  })();
+</script>

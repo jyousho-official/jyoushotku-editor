@@ -127,7 +127,7 @@ export async function importArchive(file: File): Promise<Article> {
   if (markdown.length === 1 && /^[^/]+\.md$/.test(markdown[0].name) &&
     entries.some((entry) => entry.name.startsWith('images/')) &&
     entries.every((entry) => entry === markdown[0] || entry.name.startsWith('images/'))) {
-    return archiveError('これは確認用ZIPです。同じ提出先の「解凍厳禁_…zip」を選んでください。');
+    return archiveError('これは旧版の確認用ZIPです。提出・再編集用のZIPを選んでください。');
   }
   const match = markdown.length === 1 && /^src\/content\/(news|works)\/([^/]+)\.md$/.exec(markdown[0].name);
   if (!match) return archiveError('ZIP内には src/content/news/ または src/content/works/ の直下にMarkdownが1件必要です。');
@@ -135,14 +135,15 @@ export async function importArchive(file: File): Promise<Article> {
   const id = match[2];
   const invalidId = idError(kind, id);
   if (invalidId) return archiveError(invalidId);
+  let legacyCover: string | undefined;
   const article = deserialize(kind, id, decode(await extract(bytes, markdown[0]), 'Markdown'),
-    new Set(files.map((entry) => entry.name)));
+    new Set(files.map((entry) => entry.name)), (name) => { legacyCover = name; });
   const folder = `public${imageFolder(article)}/`;
   const uses = imageUses(article);
   const expected = new Map<string, string>();
   for (const entry of files) {
     const name = entry.name.startsWith(folder) ? entry.name.slice(folder.length).normalize('NFC') : '';
-    if (!uses.has(name)) continue;
+    if (!uses.has(name) && name !== legacyCover) continue;
     const clash = [...expected].find(([, other]) => sameImageName(other, name));
     if (clash) return archiveError(`ZIP内の「${clash[0]}」と「${entry.name}」は大文字・小文字などの違いしかありません。`);
     expected.set(entry.name, name);
@@ -162,7 +163,9 @@ export async function importArchive(file: File): Promise<Article> {
   try {
     for (const entry of files) {
       const name = expected.get(entry.name);
-      if (name) images.push(await loadImage(name, new Blob([await extract(bytes, entry)])));
+      if (!name) continue;
+      const image = await extract(bytes, entry);
+      if (uses.has(name)) images.push(await loadImage(name, new Blob([image])));
     }
     article.images = images;
     const issues = validate(article, 'import');
@@ -175,46 +178,42 @@ export async function importArchive(file: File): Promise<Article> {
 }
 
 export type Download = { name: string; blob: Blob };
-export async function exportArchives(article: Article): Promise<[Download, Download]> {
+export async function exportArchive(article: Article): Promise<Download> {
   const issues = validate(article);
   if (issues.length) return archiveError(issues[0].message);
   const name = articleName(article);
-  const paths = [`${name}.md`, articlePath(article)];
-  const content = [strToU8(serialize(article, true)), strToU8(serialize(article, false))];
-  const filenames = [`確認用_${name}.zip`, `解凍厳禁_${name}.zip`];
+  const path = articlePath(article);
+  const content = strToU8(serialize(article));
   const uses = imageUses(article);
   const images = article.images.filter((asset) => uses.has(asset.name));
   const imageSize = images.reduce((total, asset) => total + asset.blob.size, 0);
-  if (content.some((markdown) => markdown.length + imageSize > limit)) {
+  if (content.length + imageSize > limit) {
     return archiveError('画像とMarkdownを合わせた展開後のサイズが100 MiBを超えています。');
   }
-  if (images.length + 2 > entryLimit) return archiveError('ZIPに収録できるファイル件数を超えています。');
-  const original = await Promise.all(images.map(async (image) => new Uint8Array(await image.blob.arrayBuffer())));
-  const make = (review: boolean): Download => {
-    const index = review ? 0 : 1;
-    const items: Zippable = Object.create(null);
-    items[paths[index]] = content[index];
-    if (review) items['images/'] = [new Uint8Array(), { level: 0 }];
-    images.forEach((image, i) => {
-      const directory = review ? 'images' : `public${imageFolder(article)}`;
-      const path = `${directory}/${image.name}`;
-      if (strToU8(path).length > 65535) archiveError(`「${image.name}」のZIP内パスが長すぎます。短い名前を指定してください。`);
-      items[path] = [original[i], { level: 0 }];
-    });
-    if (strToU8(paths[index]).length > 65535) archiveError('識別子が長すぎてZIPに保存できません。短い作品IDを指定してください。');
-    const data = zipSync(items);
-    if (data.length > zipFileLimit) return archiveError('ZIPのサイズが上限を超えています。');
-    return { name: filenames[index], blob: new Blob([data as Uint8Array<ArrayBuffer>], { type: 'application/zip' }) };
-  };
+  if (images.length + 1 > entryLimit) return archiveError('ZIPに収録できるファイル件数を超えています。');
+  if (strToU8(path).length > 65535) {
+    return archiveError('識別子が長すぎてZIPに保存できません。短い作品IDを指定してください。');
+  }
+  const imagePaths = images.map((image) => `public${imageFolder(article)}/${image.name}`);
+  imagePaths.forEach((imagePath, index) => {
+    if (strToU8(imagePath).length > 65535) {
+      archiveError(`「${images[index].name}」のZIP内パスが長すぎます。短い名前を指定してください。`);
+    }
+  });
   // Check the exact outgoing document against the same parser used for re-editing.
-  const canonical = deserialize(article.kind, name, utf8.decode(content[1]), new Set(
-    images.map((asset) => `public${imageFolder(article)}/${asset.name}`),
-  ));
+  const canonical = deserialize(article.kind, name, utf8.decode(content), new Set(imagePaths));
   canonical.images = images;
   const roundtripIssues = validate(canonical);
   if (roundtripIssues.length) return archiveError(roundtripIssues[0].message);
-  if (serialize(canonical, false) !== utf8.decode(content[1]) || serialize(canonical, true) !== utf8.decode(content[0])) {
+  if (serialize(canonical) !== utf8.decode(content)) {
     return archiveError('書き出す内容を読み込み直すと元と一致しないため、書き出しを止めました。入力内容を確認し、解決しない場合は管理係に連絡してください。');
   }
-  return [make(true), make(false)];
+
+  const items: Zippable = Object.create(null);
+  items[path] = content;
+  const original = await Promise.all(images.map(async (image) => new Uint8Array(await image.blob.arrayBuffer())));
+  imagePaths.forEach((imagePath, index) => { items[imagePath] = [original[index], { level: 0 }]; });
+  const data = zipSync(items);
+  if (data.length > zipFileLimit) return archiveError('ZIPのサイズが上限を超えています。');
+  return { name: name + '.zip', blob: new Blob([data as Uint8Array<ArrayBuffer>], { type: 'application/zip' }) };
 }

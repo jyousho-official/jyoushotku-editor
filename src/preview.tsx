@@ -44,7 +44,6 @@ export function Preview({ article }: { article: Article }) {
   const [list, setList] = useState(false);
   const title = article.title.trim() ? article.title : 'タイトル未入力';
   const description = article.description.trim() ? article.description : '説明未入力';
-  const cover = article.kind === 'works' ? article.images.find((image) => image.name === article.cover)?.url : '';
   const team = article.kind === 'works' ? article.team.map((id) => teams[id]).join(' / ') || '所属班未選択' : '';
   const author = article.kind === 'works' && article.creator.trim() ? article.creator : club;
   const authorIcon = <span className="site-icon person-icon" aria-hidden="true" />;
@@ -65,7 +64,6 @@ export function Preview({ article }: { article: Article }) {
     <div className="preview-context">
       <a className="local-link preview-return" href="#editor">編集へ ↑</a>
       <span className="route">/{article.kind}{!list && (id ? `/${id}` : '/…')}</span>
-      {article.draft && <span className="draft-label">下書き・公式サイトでは非表示</span>}
     </div>
     <div className={`preview-window ${article.kind}`}>
       {list && article.kind === 'news' && <div className="news-row">
@@ -73,8 +71,7 @@ export function Preview({ article }: { article: Article }) {
         <strong>{title}</strong><span>{description}</span>
       </div>}
       {list && article.kind === 'works' && <article className="work-card">
-        <div className="work-thumb">{cover ? <img src={cover} alt={article.imageAlt} /> :
-          <div className="placeholder landscape" role="img" aria-label="カバー画像なし" />}</div>
+        <div className="work-thumb"><div className="placeholder landscape" aria-hidden="true" /></div>
         <div className="card-copy">
           <h3>{title}</h3><p>{description}</p>
           <div className="article-meta"><span>{folderIcon} {team}</span><span>{dateIcon} {formatDate(article.publishedAt, true)}</span></div>
@@ -92,7 +89,6 @@ export function Preview({ article }: { article: Article }) {
             {article.kind === 'news' && article.updatedAt && <span>更新: {formatDate(article.updatedAt)}</span>}
           </div>
         </header>
-        {cover && <img className="cover-preview" src={cover} alt={article.kind === 'works' ? article.imageAlt : ''} />}
         <div className="preview-prose">
           {article.kind === 'works' && <div className="work-summary">
             <span>{folderIcon} <strong>所属班</strong> {team}</span>

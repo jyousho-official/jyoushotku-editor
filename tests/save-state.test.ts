@@ -11,7 +11,7 @@ describe('unsaved warning after export', () => {
     expect(closeMessage(state)).toMatch(/保存したことが確認されていません/);
   });
 
-  it('clears the warning only after the member confirms both ZIPs were saved', () => {
+  it('clears the warning only after the member confirms the ZIP was saved', () => {
     expect(needsWarning(run(['edit', 'exported', 'confirmed']))).toBe(false);
   });
 

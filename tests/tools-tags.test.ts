@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { strToU8, zipSync } from 'fflate';
 import { parse } from 'yaml';
 import { runText, type Work } from '../src/article';
-import { exportArchives, importArchive } from '../src/archive';
+import { exportArchive, importArchive } from '../src/archive';
 import { serialize } from '../src/markdown';
 import { png, work } from './helpers';
 
@@ -23,7 +23,7 @@ describe('tags and 使用した技術・ツール are one field', () => {
   it('legacy archive: tags missing from the tools list are appended, duplicates dropped, order kept', async () => {
     const article = await importArchive(legacyZip(['Unity', 'Blender', '動画'], '- Unity\n- Blender\n- CLIP STUDIO PAINT')) as Work;
     expect(toolItems(article)).toEqual(['Unity', 'Blender', 'CLIP STUDIO PAINT', '動画']);
-    const md = serialize(article, false);
+    const md = serialize(article);
     expect(frontmatter(md).tags).toEqual(['Unity', 'Blender', 'CLIP STUDIO PAINT', '動画']);
     expect(md).toContain('## 使用した技術・ツール\n\n- Unity\n- Blender\n- CLIP STUDIO PAINT\n- 動画\n');
   });
@@ -39,11 +39,11 @@ describe('tags and 使用した技術・ツール are one field', () => {
     article.blocks.tools = [{ key: 't', type: 'bullets', items: ['Unity', 'Blender', 'Unity', '', 'Web\nAPI'].map((text, i) => ({
       key: 'ti' + i, runs: [{ type: 'text' as const, text }],
     })) }];
-    const md = serialize(article, false);
+    const md = serialize(article);
     expect(frontmatter(md).tags).toEqual(['Unity', 'Blender', 'Web API']);
     expect(md).toMatch(/## 使用した技術・ツール\n\n- Unity\n- Blender\n- Unity\n- Web<br>API\n/);
-    const [, site] = await exportArchives(article);
+    const site = await exportArchive(article);
     const back = await importArchive(new File([await site.blob.arrayBuffer()], site.name)) as Work;
-    expect(serialize(back, false)).toBe(md);
+    expect(serialize(back)).toBe(md);
   });
 });

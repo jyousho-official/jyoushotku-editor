@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { strToU8, zipSync, type Zippable } from 'fflate';
+import { strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import { loadImage, validate } from '../src/article';
-import { exportArchives, importArchive } from '../src/archive';
+import { exportArchive, importArchive } from '../src/archive';
 import { png, work } from './helpers';
 
 const nfc = 'が.png';
@@ -27,7 +27,7 @@ describe('image names that collide on Windows/macOS', () => {
   });
 
   it('export refuses a case-only collision instead of writing both files', async () => {
-    await expect(exportArchives(work(['P.png', 'p.png']))).rejects.toThrow(/大文字・小文字/);
+    await expect(exportArchive(work(['P.png', 'p.png']))).rejects.toThrow(/大文字・小文字/);
   });
 
   it('loadImage stores the NFC form of the file name', async () => {
@@ -47,11 +47,20 @@ describe('image names that collide on Windows/macOS', () => {
   });
 
   it('distinct names still export and re-import (regression)', async () => {
-    const [review, site] = await exportArchives(work(['a b.png', 'c.png']));
-    expect(review.name).toBe('確認用_sky2026.zip');
-    const back = await importArchive(new File([await site.blob.arrayBuffer()], site.name));
+    const site = await exportArchive(work(['a b.png', 'c.png']));
+    expect(site.name).toBe('sky2026.zip');
+    const bytes = await site.blob.arrayBuffer();
+    expect(Object.keys(unzipSync(new Uint8Array(bytes))).sort()).toEqual([
+      'public/images/works/sky2026/a b.png', 'public/images/works/sky2026/c.png', 'src/content/works/sky2026.md',
+    ]);
+    const back = await importArchive(new File([bytes], site.name));
     expect(back.id).toBe('sky2026');
     expect(back.images.map((image) => image.name)).toEqual(['a b.png', 'c.png']);
-    await expect(importArchive(new File([await review.blob.arrayBuffer()], review.name))).rejects.toThrow(/確認用ZIP/);
+  });
+
+  it('still recognizes an old review ZIP by its contents', async () => {
+    const bytes = zipSync({ 'sky2026.md': strToU8('review'), 'images/': new Uint8Array() });
+    await expect(importArchive(new File([bytes as Uint8Array<ArrayBuffer>], 'renamed.zip')))
+      .rejects.toThrow(/確認用ZIP/);
   });
 });

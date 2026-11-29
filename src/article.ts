@@ -50,7 +50,6 @@ type Common = {
   title: string;
   description: string;
   publishedAt: string;
-  draft: boolean;
   blocks: Record<Section, Block[]>;
   images: Asset[];
 };
@@ -59,9 +58,6 @@ export type Work = Common & {
   kind: 'works';
   team: Team[];
   creator: string;
-  cover: string;
-  imageAlt: string;
-  featured: boolean;
   workUrl: string;
 };
 export type Article = News | Work;
@@ -116,14 +112,14 @@ export function newArticle(kind: Kind): Article {
   const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
     .map((part) => String(part).padStart(2, '0')).join('-');
   const common: Common = {
-    id: '', imported: false, title: '', description: '', publishedAt: date, draft: true,
+    id: '', imported: false, title: '', description: '', publishedAt: date,
     images: [], blocks: { body: [], intro: [], overview: [], tools: [], details: [] },
   };
   if (kind === 'news') {
     return prepareBodyInputs({ ...common, kind, id: 'news-' + crypto.randomUUID(), updatedAt: '' });
   }
   return prepareBodyInputs({
-    ...common, kind, team: [], creator: '', cover: '', imageAlt: '', featured: false, workUrl: '',
+    ...common, kind, team: [], creator: '', workUrl: '',
   });
 }
 
@@ -190,7 +186,6 @@ export function validInlineUrl(value: string): boolean {
 export function imageUses(article: Article): Map<string, string[]> {
   const uses = new Map<string, string[]>();
   const add = (name: string, label: string) => uses.set(name, [...(uses.get(name) ?? []), label]);
-  if (article.kind === 'works' && article.cover) add(article.cover, 'カバー');
   for (const section of articleSections(article.kind)) {
     article.blocks[section].forEach((block, index) => {
       if (block.type === 'image') add(block.name, `${sections[section].title}・ブロック ${index + 1}`);
@@ -240,7 +235,7 @@ export function validate(article: Article, mode: 'export' | 'import' = 'export')
     blocks.forEach((block) => {
       const field = `block-${block.key}`;
       if (block.type === 'image') {
-        if (!images.has(block.name)) add(field, `「${block.name}」が画像棚にありません。画像を選び直してください。`);
+        if (!images.has(block.name)) add(field, `「${block.name}」の画像ファイルが見つかりません。選び直してください。`);
         if (!block.alt.trim()) {
           add(field, section === 'intro'
             ? '冒頭画像の説明（代替テキスト）を入力してください。'
@@ -260,12 +255,10 @@ export function validate(article: Article, mode: 'export' | 'import' = 'export')
   if (article.kind === 'works' && article.workUrl.trim() && !validUrl(article.workUrl.trim())) {
     add('workUrl', 'http:// または https:// で始まる絶対URLを1つ入力してください。');
   }
-  // The image shelf and cover come last on screen.
   article.images.forEach((asset, index) => {
     const other = article.images.slice(0, index).find((previous) => sameImageName(previous.name, asset.name));
     if (other) add('images', `「${other.name}」と「${asset.name}」は大文字・小文字などの違いしかないため、WindowsやMacで上書きされます。片方を改名してください。`);
   });
-  if (article.kind === 'works' && article.cover && !images.has(article.cover)) add('cover', 'カバー画像を画像棚から選んでください。');
   return issues;
 }
 
