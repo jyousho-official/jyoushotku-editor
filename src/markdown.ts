@@ -5,7 +5,7 @@ import { gfm } from 'micromark-extension-gfm';
 import type { Heading, List, Paragraph, PhrasingContent, Root, RootContent } from 'mdast';
 import { isMap, parseDocument, stringify, visit } from 'yaml';
 import {
-  articleName, articleSections, coverImage, filledList, formatCreators, hasContent, imageFolder, nameError, newArticle, nextKey, parseCreators, prepareBodyInputs, sections, teams, validInlineUrl, validUrl, workSections,
+  articleName, articleSections, coverImage, filledList, formatCreators, hasContent, imageFolder, imageNameError, newArticle, nextKey, parseCreators, prepareBodyInputs, sections, teams, validInlineUrl, validUrl, workSections,
   type Article, type Block, type Kind, type Run, type Team,
 } from './article';
 
@@ -223,8 +223,12 @@ function imageName(article: Article, path: string, where: string, available: Set
     return fail(`${where}のパスに壊れたURLエスケープがあります。`);
   }
   const name = parts.at(-1) ?? '';
-  if (parts.length !== 5 || parts.slice(0, -1).join('/') !== imageFolder(article) || nameError(name)) {
+  if (parts.length !== 5 || parts.slice(0, -1).join('/') !== imageFolder(article)) {
     return fail(`${where}のパス「${path}」が不正です。画像は ${imageFolder(article)}/ の直下を参照してください。`);
+  }
+  const invalidName = imageNameError(name);
+  if (invalidName) {
+    return fail(/\s/u.test(name) ? invalidName : `「${name}」を取り込めません。${invalidName}`);
   }
   const entry = `public${imageFolder(article)}/${name}`;
   if (!available.has(entry)) fail(`${where}が参照する ${entry} がZIP内にありません。`);

@@ -144,6 +144,19 @@ export function nameError(name: string): string {
   return '';
 }
 
+/** Image file names share nameError, plus a ban on any whitespace (ASCII, ideographic, or other \s). */
+export function imageNameError(name: string): string {
+  if (/\s/u.test(name)) {
+    return `「${name}」のファイル名にスペースが含まれています。スペースを消すか _ や - に変えてから選び直してください。`;
+  }
+  return nameError(name);
+}
+
+function imageNameFailure(name: string): string {
+  const error = imageNameError(name);
+  return !error || /\s/u.test(name) ? error : `「${name}」を取り込めません。${error}`;
+}
+
 export const imageKey = (name: string) => name.normalize('NFC').toLowerCase();
 export const sameImageName = (a: string, b: string) => imageKey(a) === imageKey(b);
 
@@ -263,6 +276,8 @@ export function validate(article: Article, mode: 'export' | 'import' = 'export')
     blocks.forEach((block) => {
       const field = `block-${block.key}`;
       if (block.type === 'image') {
+        const invalid = imageNameFailure(block.name);
+        if (invalid) add(field, invalid);
         if (!images.has(block.name)) add(field, `「${block.name}」の画像ファイルが見つかりません。選び直してください。`);
         if (!block.alt.trim()) {
           add(field, section === 'intro'
@@ -284,6 +299,8 @@ export function validate(article: Article, mode: 'export' | 'import' = 'export')
     add('workUrl', 'http:// または https:// で始まる絶対URLを1つ入力してください。');
   }
   article.images.forEach((asset, index) => {
+    const invalid = imageNameFailure(asset.name);
+    if (invalid) add('images', invalid);
     const other = article.images.slice(0, index).find((previous) => sameImageName(previous.name, asset.name));
     if (other) add('images', `「${other.name}」と「${asset.name}」は大文字・小文字などの違いしかないため、WindowsやMacで上書きされます。片方を改名してください。`);
   });
@@ -379,16 +396,16 @@ export async function loadImage(rawName: string, file: Blob, options?: { convert
       throw new Error(`「${original}」は JPEG、PNG、WebP にしてください。公式サイトでは HEIC/HEIF を扱えません。`);
     }
     const name = rasterImageName(original, 'image/jpeg');
-    const invalidName = nameError(name);
-    if (invalidName) throw new Error(`「${name}」を取り込めません。${invalidName}`);
+    const invalidName = imageNameFailure(name);
+    if (invalidName) throw new Error(invalidName);
     return storeImage(name, await convertHeicToJpeg(file, original), 'image/jpeg');
   }
   if (!format) {
     throw new Error(`「${original}」は JPEG、PNG、WebP のいずれかを選んでください。`);
   }
   const name = options?.convertHeic ? rasterImageName(original, format) : original;
-  const invalidName = nameError(name);
-  if (invalidName) throw new Error(`「${name}」を取り込めません。${invalidName}`);
+  const invalidName = imageNameFailure(name);
+  if (invalidName) throw new Error(invalidName);
   if (!options?.convertHeic) {
     const extOk = format === 'image/jpeg' ? /\.jpe?g$/i.test(original)
       : original.toLowerCase().endsWith(rasterExt[format]);

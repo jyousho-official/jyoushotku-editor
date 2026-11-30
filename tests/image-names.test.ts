@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
-import { loadImage, validate } from '../src/article';
+import { imageNameError, loadImage, nameError, validate } from '../src/article';
 import { exportArchive, importArchive } from '../src/archive';
 import { png, work } from './helpers';
 
@@ -47,20 +47,43 @@ describe('image names that collide on Windows/macOS', () => {
   });
 
   it('distinct names still export and re-import (regression)', async () => {
-    const site = await exportArchive(work(['a b.png', 'c.png']));
+    const site = await exportArchive(work(['a-b.png', 'c.png']));
     expect(site.name).toBe('sky2026.zip');
     const bytes = await site.blob.arrayBuffer();
     expect(Object.keys(unzipSync(new Uint8Array(bytes))).sort()).toEqual([
-      'public/images/works/sky2026/a b.png', 'public/images/works/sky2026/c.png', 'src/content/works/sky2026.md',
+      'public/images/works/sky2026/a-b.png', 'public/images/works/sky2026/c.png', 'src/content/works/sky2026.md',
     ]);
     const back = await importArchive(new File([bytes], site.name));
     expect(back.id).toBe('sky2026');
-    expect(back.images.map((image) => image.name)).toEqual(['a b.png', 'c.png']);
+    expect(back.images.map((image) => image.name)).toEqual(['a-b.png', 'c.png']);
   });
 
   it('still recognizes an old review ZIP by its contents', async () => {
     const bytes = zipSync({ 'sky2026.md': strToU8('review'), 'images/': new Uint8Array() });
     await expect(importArchive(new File([bytes as Uint8Array<ArrayBuffer>], 'renamed.zip')))
       .rejects.toThrow(/確認用ZIP/);
+  });
+});
+
+const spaceMessage = (name: string) =>
+  `「${name}」のファイル名にスペースが含まれています。スペースを消すか _ や - に変えてから選び直してください。`;
+
+describe('image names must not contain spaces', () => {
+  it('nameError still allows a mid-name ASCII space so article IDs are unchanged', () => {
+    expect(nameError('a b.png')).toBe('');
+  });
+
+  it.each(['a b.png', 'a\u3000b.png', 'a\tb.png', 'a\u00A0b.png'])('rejects %j on insert (loadImage)', async (name) => {
+    expect(imageNameError(name)).toBe(spaceMessage(name));
+    await expect(loadImage(name, new Blob([png]))).rejects.toThrow(spaceMessage(name));
+  });
+
+  it.each(['a b.png', 'a\u3000b.png', 'a\u00A0b.png'])('rejects %j in a ZIP archive', async (name) => {
+    await expect(importArchive(siteZip([{ ref: name, entry: name }]))).rejects.toThrow(spaceMessage(name));
+  });
+
+  it('validate rejects a work whose cover image name has a space', () => {
+    const issues = validate(work(['a b.png']));
+    expect(issues.map((issue) => issue.message)).toContain(spaceMessage('a b.png'));
   });
 });
