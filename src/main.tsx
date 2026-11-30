@@ -317,6 +317,7 @@ function App() {
       <div className="start-title">
         <h1>公式サイトの記事をつくる</h1>
         <p>お知らせや作品紹介を編集し、提出用のZIPにまとめます。</p>
+        <p className="env-note">パソコン推奨（iPadでも使えます。スマホは非対応）</p>
       </div>
       <section aria-labelledby="create-title">
         <h2 id="create-title">新規作成</h2>

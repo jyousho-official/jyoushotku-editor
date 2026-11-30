@@ -1,6 +1,6 @@
 # 情報処理研究会 公式サイト記事エディタ
 
-情報処理研究会の公式サイトに載せるお知らせと作品紹介の編集ツールです。Windows の Chrome、macOS の Safari と Chrome、iPadOS の Safari で利用できます（Safari 16.4 以降、または同等の現行 Chrome）。スマートフォン向けの画面には対応していません。記事、画像、ZIP はブラウザ内で処理します。
+情報処理研究会の公式サイトに載せるお知らせと作品紹介の編集ツールです。パソコン推奨（iPadでも使えます。スマホは非対応）。Windows の Chrome、macOS の Safari と Chrome、iPadOS の Safari で利用できます（Safari 16.4 以降、または同等の現行 Chrome）。記事、画像、ZIP はブラウザ内で処理します。
 
 ## 使い方
 
