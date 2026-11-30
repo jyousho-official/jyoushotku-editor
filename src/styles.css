@@ -13,7 +13,7 @@
   --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
 }
 * { box-sizing: border-box; }
-html { scroll-padding-top: 18px; }
+html { scroll-padding-top: 18px; text-size-adjust: 100%; -webkit-text-size-adjust: 100%; }
 body { margin: 0; min-width: 280px; }
 button, input, textarea, select { font: inherit; }
 button { color: inherit; cursor: pointer; }
@@ -23,6 +23,7 @@ a { color: var(--blue); }
 :where(p, h1, h2, h3, ul) { margin: 0; }
 img { display: block; max-width: 100%; }
 code, .route, .filename { font-family: var(--mono); overflow-wrap: anywhere; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); clip-path: inset(50%); border: 0; white-space: nowrap; }
 
 .masthead { background: #fff; border-bottom: 1px solid var(--line); }
 .masthead-inner { max-width: 1512px; min-height: 72px; margin: auto; padding: 12px 32px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -42,7 +43,6 @@ code, .route, .filename { font-family: var(--mono); overflow-wrap: anywhere; }
 .start h2 { font-size: .95rem; margin-bottom: 12px; }
 .start-options { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .start-choice { position: relative; width: 100%; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 15px; text-align: start; min-height: 112px; padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
-.start-choice:hover:not(:disabled) { border-color: #869bcc; box-shadow: 0 6px 20px rgb(25 52 101 / 8%); }
 .start-choice strong { display: block; font-size: 1.1rem; margin-bottom: 3px; }
 .start-choice small { color: var(--muted); display: block; line-height: 1.55; }
 .start-icon { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 10px; font-size: 1.35rem; font-weight: 700; }
@@ -92,10 +92,8 @@ input[type=checkbox] { accent-color: var(--blue); width: 1em; height: 1em; flex:
 .tool, .quiet { font-size: .82rem; min-height: 34px; padding: 6px 10px; }
 .tool, .icon-button { background: #fff; border: 1px solid #c9d4e4; }
 .quiet, .icon-button.subtle { border: 1px solid transparent; background: transparent; }
-.tool:hover:not(:disabled), .quiet:hover:not(:disabled), .icon-button:hover:not(:disabled) { background: var(--tint); border-color: #adbdd8; }
 .icon-button { width: 29px; height: 29px; padding: 0; flex: none; }
 .primary { border: 1px solid var(--blue-dark); background: var(--blue); color: #fff; padding: 11px 16px; }
-.primary:hover:not(:disabled) { background: var(--blue-dark); }
 .local-link { font-size: .81rem; text-underline-offset: 3px; }
 
 .image-block img { width: 64px; height: 50px; object-fit: cover; border-radius: 5px; background: var(--tint); flex: none; }
@@ -155,7 +153,7 @@ input[type=checkbox] { accent-color: var(--blue); width: 1em; height: 1em; flex:
 .preview-prose img { height: auto; }
 .preview-link { color: var(--site-accent); text-decoration: underline; text-underline-offset: 3px; position: relative; }
 .link-destination { display: none; }
-.preview-link:is(:hover, :focus) > .link-destination { display: inline; margin-left: 7px; color: #5f6d86; font-size: .72em; overflow-wrap: anywhere; }
+.preview-link:focus > .link-destination { display: inline; margin-left: 7px; color: #5f6d86; font-size: .72em; overflow-wrap: anywhere; }
 .work-summary { background: var(--site-pale); padding: 20px; border: 1px solid #dfe5ee; border-radius: 8px; margin-bottom: 30px; }
 .preview-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 15px; }
 .preview-tags span { background: var(--site-soft); color: var(--site-accent); border-radius: 6px; padding: 4px 10px; font: .72rem var(--mono); }
@@ -207,6 +205,13 @@ input[type=checkbox] { accent-color: var(--blue); width: 1em; height: 1em; flex:
 }
 @media (max-width: 360px) {
   .field-grid { grid-template-columns: 1fr; }
+}
+
+@media (hover: hover) {
+  .start-choice:hover:not(:disabled) { border-color: #869bcc; box-shadow: 0 6px 20px rgb(25 52 101 / 8%); }
+  .tool:hover:not(:disabled), .quiet:hover:not(:disabled), .icon-button:hover:not(:disabled) { background: var(--tint); border-color: #adbdd8; }
+  .primary:hover:not(:disabled) { background: var(--blue-dark); }
+  .preview-link:hover > .link-destination { display: inline; margin-left: 7px; color: #5f6d86; font-size: .72em; overflow-wrap: anywhere; }
 }
 
 .preview-return { display: none; }

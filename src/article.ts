@@ -266,33 +266,105 @@ export function releaseImages(images: Asset[]) {
   images.forEach((asset) => URL.revokeObjectURL(asset.url));
 }
 
-export async function loadImage(rawName: string, file: Blob, sourceName = rawName): Promise<Asset> {
+export type RasterMime = 'image/jpeg' | 'image/png' | 'image/webp';
+export type ImageFormat = RasterMime | 'image/heic';
+const heicName = /\.(heic|heif|heics|hif)$/i;
+const heicMime = /^image\/(heic|heif|heic-sequence)$/i;
+const heicBrand = /^(heic|heix|heif|hevc|hevx|heim|heis|hevm|hevs)$/;
+const rasterExt = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' } as const;
+
+function startsWith(bytes: Uint8Array, signature: number[], offset = 0) {
+  return signature.every((byte, index) => bytes[index + offset] === byte);
+}
+
+function heicFtyp(bytes: Uint8Array): boolean {
+  if (bytes.length < 12 || !startsWith(bytes, [0x66, 0x74, 0x79, 0x70], 4)) return false;
+  for (let offset = 8; offset + 4 <= bytes.length; offset += 4) {
+    if (offset === 12) continue;
+    if (heicBrand.test(String.fromCharCode(...bytes.subarray(offset, offset + 4)))) return true;
+  }
+  return false;
+}
+
+export function detectImageFormat(head: Uint8Array, filename = '', mime = ''): ImageFormat | '' {
+  if (startsWith(head, [255, 216, 255])) return 'image/jpeg';
+  if (startsWith(head, [137, 80, 78, 71, 13, 10, 26, 10])) return 'image/png';
+  if (startsWith(head, [82, 73, 70, 70]) && startsWith(head, [87, 69, 66, 80], 8)) return 'image/webp';
+  if (heicFtyp(head) || heicName.test(filename) || heicMime.test(mime)) return 'image/heic';
+  return '';
+}
+
+export function rasterImageName(rawName: string, mime: RasterMime): string {
   const name = rawName.normalize('NFC');
-  const invalidName = nameError(name);
-  if (invalidName) throw new Error(`「${name}」を取り込めません。${invalidName}`);
-  const imageType = (filename: string) => {
-    const ext = /\.(jpe?g|png|webp)$/i.exec(filename)?.[1].toLowerCase();
-    return ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : ext ? `image/${ext}` : '';
-  };
-  const mime = imageType(sourceName);
-  if (!mime) throw new Error(`「${sourceName}」は JPEG、PNG、WebP のいずれかを選んでください。`);
-  if (mime !== imageType(name)) throw new Error('差し替え元と同じ画像形式を選んでください。');
-  if (file.size > limit) throw new Error(`「${name}」が100 MiBを超えています。`);
-  const head = new Uint8Array(await file.slice(0, 12).arrayBuffer());
-  const starts = (bytes: number[], offset = 0) => bytes.every((byte, index) => head[index + offset] === byte);
-  const matches = mime === 'image/jpeg' ? starts([255, 216, 255]) :
-    mime === 'image/png' ? starts([137, 80, 78, 71, 13, 10, 26, 10]) :
-    starts([82, 73, 70, 70]) && starts([87, 69, 66, 80], 8);
-  if (!matches) throw new Error(`「${name}」の拡張子と実際の画像形式が一致しません。`);
-  const blob = file.slice(0, file.size, mime);
+  const stem = name.replace(/\.(jpe?g|png|webp|heic|heif|heics|hif)$/i, '');
+  return (stem || 'image') + rasterExt[mime];
+}
+
+function heicConvertError(name: string) {
+  return `「${name}」はこのブラウザでJPEGに変換できません。写真アプリなどで JPEG または PNG に書き出してから選んでください。`;
+}
+
+async function convertHeicToJpeg(blob: Blob, name: string): Promise<Blob> {
   const url = URL.createObjectURL(blob);
   try {
     const image = new Image();
     image.src = url;
     await image.decode();
-    return { name, blob, url };
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth || image.width;
+    canvas.height = image.naturalHeight || image.height;
+    const context = canvas.getContext('2d');
+    if (!canvas.width || !canvas.height || !context) throw new Error(heicConvertError(name));
+    context.drawImage(image, 0, 0);
+    const jpeg = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92));
+    if (!jpeg) throw new Error(heicConvertError(name));
+    return jpeg;
+  } catch (error) {
+    if (error instanceof Error && error.message === heicConvertError(name)) throw error;
+    throw new Error(heicConvertError(name));
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function storeImage(name: string, blob: Blob, mime: RasterMime): Promise<Asset> {
+  const typed = blob.slice(0, blob.size, mime);
+  const url = URL.createObjectURL(typed);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    return { name, blob: typed, url };
   } catch {
     URL.revokeObjectURL(url);
-    throw new Error(`「${name}」は破損しているか、Chromeで読み込めない画像です。`);
+    throw new Error(`「${name}」は破損しているか、このブラウザで読み込めません。`);
   }
+}
+
+export async function loadImage(rawName: string, file: Blob, options?: { convertHeic?: boolean }): Promise<Asset> {
+  const original = rawName.normalize('NFC');
+  if (file.size > limit) throw new Error(`「${original}」が100 MiBを超えています。`);
+  const head = new Uint8Array(await file.slice(0, 32).arrayBuffer());
+  const format = detectImageFormat(head, original, 'type' in file ? (file as File).type : '');
+  if (format === 'image/heic') {
+    if (!options?.convertHeic) {
+      throw new Error(`「${original}」は JPEG、PNG、WebP にしてください。公式サイトでは HEIC/HEIF を扱えません。`);
+    }
+    const name = rasterImageName(original, 'image/jpeg');
+    const invalidName = nameError(name);
+    if (invalidName) throw new Error(`「${name}」を取り込めません。${invalidName}`);
+    return storeImage(name, await convertHeicToJpeg(file, original), 'image/jpeg');
+  }
+  if (!format) {
+    throw new Error(`「${original}」は JPEG、PNG、WebP のいずれかを選んでください。`);
+  }
+  const name = options?.convertHeic ? rasterImageName(original, format) : original;
+  const invalidName = nameError(name);
+  if (invalidName) throw new Error(`「${name}」を取り込めません。${invalidName}`);
+  if (!options?.convertHeic) {
+    const extOk = format === 'image/jpeg' ? /\.jpe?g$/i.test(original)
+      : original.toLowerCase().endsWith(rasterExt[format]);
+    if (!extOk) throw new Error(`「${original}」の拡張子と実際の画像形式が一致しません。`);
+  }
+  return storeImage(name, file, format);
 }

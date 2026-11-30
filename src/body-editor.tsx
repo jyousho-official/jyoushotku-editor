@@ -7,7 +7,7 @@ import {
 type ImageBlock = Extract<Block, { type: 'image' }>;
 type ListBlock = Extract<Block, { items: unknown }>;
 
-const imageAccept = 'image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp';
+const imageAccept = 'image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif,.heics,.hif';
 export type ImageProblems = Record<string, string[]>;
 type Placement<T> = { value: T; focus?: string };
 type Upload<T> = (files: File[], target: string, place: (value: T, names: string[]) => Placement<T>, replace?: string) => void;
@@ -68,7 +68,7 @@ function ImageBlockEditor({ block, label, index, blocks, images, issues, update,
         <div className="tools">
           <span className="filename">{block.name}</span>
           <button type="button" className="tool" onClick={() => fileInput.current?.click()}>差し替え</button>
-          <input ref={fileInput} type="file" accept={imageAccept} hidden aria-label={label + 'の差し替えファイル'}
+          <input ref={fileInput} type="file" accept={imageAccept} className="visually-hidden" aria-label={label + 'の差し替えファイル'}
             onChange={(event) => {
               const file = event.currentTarget.files?.[0];
               if (file) upload([file], id, (current, [name]) => ({
@@ -102,8 +102,8 @@ function IntroEditor({ blocks, images, issues, problems, upload, update }: {
       <button type="button" className="tool" data-error-target onClick={() => fileInput.current?.click()}>
         ファイルから冒頭画像を選ぶ
       </button>
-      <input ref={fileInput} type="file" accept={imageAccept}
-        multiple hidden aria-label="冒頭画像ファイル" onChange={(event) => {
+      <input ref={fileInput} type="file" accept={imageAccept} multiple className="visually-hidden"
+        aria-label="冒頭画像ファイル" onChange={(event) => {
           upload([...event.currentTarget.files ?? []], 'intro', (current, names) => {
             const added = names.map(imageBlock);
             return { value: [...current, ...added], focus: 'block-' + added[0].key };
@@ -199,7 +199,7 @@ function ProseField({ section, blocks, images, issues, update, invalid, upload, 
           fileInput.current?.click();
         }}>＋ カーソル位置に画像を挿入</button>
       <p className="field-hint" id={'insert-' + section + '-hint'}>本文の好きな位置をクリックしてから押してください。位置を選んでいない場合は末尾に入ります。</p>
-      <input ref={fileInput} type="file" accept={imageAccept} multiple hidden
+      <input ref={fileInput} type="file" accept={imageAccept} multiple className="visually-hidden"
         aria-label={info.title + 'に挿入する画像ファイル'} onChange={(event) => {
           const position = insertPosition.current ?? currentPosition();
           insertPosition.current = null;

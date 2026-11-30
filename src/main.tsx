@@ -79,9 +79,9 @@ function Basics({ article, change, issues, badDate }: {
   </section>;
 }
 
-async function sameImageContents(stored: Blob, file: File): Promise<boolean> {
-  if (stored.size !== file.size) return false;
-  const [before, after] = await Promise.all([stored.arrayBuffer(), file.arrayBuffer()]);
+async function sameImageContents(stored: Blob, other: Blob): Promise<boolean> {
+  if (stored.size !== other.size) return false;
+  const [before, after] = await Promise.all([stored.arrayBuffer(), other.arrayBuffer()]);
   const newBytes = new Uint8Array(after);
   return new Uint8Array(before).every((byte, i) => byte === newBytes[i]);
 }
@@ -171,19 +171,22 @@ function App() {
     const problems: string[] = [];
     try {
       for (const file of files) {
+        let asset: Asset | undefined;
         try {
-          const name = file.name.normalize('NFC');
+          asset = await loadImage(file.name, file, { convertHeic: true });
+          const name = asset.name;
           const index = images.findIndex((image) => sameImageName(image.name, name));
           const existing = images[index];
           if (existing && existing.name !== name) {
             throw new Error(`「${name}」は「${existing.name}」と大文字・小文字などしか違いません。別の名前にしてください。`);
           }
           if (existing && existing.name !== replace) {
-            if (!await sameImageContents(existing.blob, file)) {
+            if (!await sameImageContents(existing.blob, asset.blob)) {
               throw new Error(`「${name}」は同じ名前の別の画像が使われています。ファイル名を変えてください。`);
             }
+            releaseImages([asset]);
+            asset = undefined;
           } else {
-            const asset = await loadImage(name, file);
             created.push(asset);
             if (existing) {
               replaced.push(existing);
@@ -194,6 +197,7 @@ function App() {
           }
           names.push(name);
         } catch (error) {
+          if (asset && !created.includes(asset)) releaseImages([asset]);
           problems.push(readable(error));
         }
       }
@@ -234,18 +238,22 @@ function App() {
     try {
       const file = await exportArchive(article);
       next = { name: file.name, url: URL.createObjectURL(file.blob) };
+      // Keep this object URL until the next export or article switch. Safari/iPadOS
+      // often ignore a programmatic download after an await, so the on-page link stays.
+      clearOutput();
+      setOutput(next);
+      saveEvent('exported');
       const link = document.createElement('a');
       link.href = next.url;
       link.download = next.name;
+      link.rel = 'noopener';
+      link.target = '_blank';
       document.body.append(link);
       try {
         link.click();
       } finally {
         link.remove();
       }
-      clearOutput();
-      setOutput(next);
-      saveEvent('exported');
       requestAnimationFrame(() => document.getElementById('output-title')?.focus());
     } catch (error) {
       if (next) URL.revokeObjectURL(next.url);
@@ -267,7 +275,7 @@ function App() {
           <button type="button" className="quiet" disabled={Boolean(busy)} onClick={() => switchArticle(null)}>開始画面へ</button>
           <button type="button" className="tool" disabled={Boolean(busy)} onClick={() => zipInput.current?.click()}>ZIPを開く</button>
         </nav>}
-        <input ref={zipInput} type="file" accept=".zip,application/zip" hidden aria-label="再編集用ZIP"
+        <input ref={zipInput} type="file" accept=".zip,application/zip,application/x-zip-compressed" className="visually-hidden" aria-label="再編集用ZIP"
           onChange={(event) => {
             const file = event.currentTarget.files?.[0];
             event.currentTarget.value = '';
@@ -348,7 +356,7 @@ function App() {
             {output && <div className="outputs">
               <h3 id="output-title" tabIndex={-1}>作成したZIP</h3>
               <p>{dirty ? '下のリンクは前回書き出した版です。' : '保存が始まらない場合は、下のリンクから保存できます。'}</p>
-              <div className="output"><a href={output.url} download={output.name}>{output.name}</a></div>
+              <div className="output"><a href={output.url} download={output.name} rel="noopener" target="_blank">{output.name}</a></div>
               {saveState === 'unconfirmed' && <button type="button" className="tool" onClick={() => saveEvent('confirmed')}>ZIPを保存した</button>}
             </div>}
           </section>

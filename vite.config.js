@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
   base: './',
+  build: { target: ['es2022', 'safari16.4'] },
   plugins: [{
     name: 'local-dev-websocket',
     apply: 'serve',
