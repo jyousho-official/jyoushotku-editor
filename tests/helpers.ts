@@ -8,7 +8,7 @@ export const image = (key: string, name: string, alt = 'alt'): Block => ({ key, 
 
 export function work(names: string[]): Work {
   const article = newArticle('works') as Work;
-  Object.assign(article, { id: 'Sky2026', title: 't', description: 'd', team: ['cg'] });
+  Object.assign(article, { id: 'Sky2026', title: 't', description: 'd', team: ['cg'], creators: ['検証作者'], tags: ['検証タグ'] });
   article.images = names.map((name) => asset(name));
   article.blocks.intro = names.map((name, index) => image('i' + index, name));
   article.blocks.overview = [text('o', 'ov')];

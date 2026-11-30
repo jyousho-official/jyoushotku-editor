@@ -26,19 +26,28 @@ describe('export round-trip check', () => {
     await expect(exportArchive(work(['p.png']))).resolves.toMatchObject({ name: 'sky2026.zip', blob: expect.any(Blob) });
   });
 
-  it.each(['p.png', 'old-cover.png'])('reopens a legacy work with cover %s', async (cover) => {
+  it('reopens a work whose cover is only in frontmatter and writes it back as image', async () => {
     const archive = await exportArchive(work(['p.png']));
     const entries = unzipSync(new Uint8Array(await archive.blob.arrayBuffer()));
     const markdown = 'src/content/works/sky2026.md';
-    entries[markdown] = strToU8(strFromU8(entries[markdown]).replace('\n---\n',
-      '\nimage: "/images/works/sky2026/' + cover + '"\nimageAlt: "旧カバー"\n---\n'));
-    entries['public/images/works/sky2026/' + cover] = png;
+    const original = strFromU8(entries[markdown]).replace(/^image: ".*"\nimageAlt: ".*"\n/m, '');
+    entries[markdown] = strToU8(original.replace('\n---\n',
+      '\nimage: "/images/works/sky2026/old-cover.png"\nimageAlt: "旧カバー"\n---\n\n![alt](/images/works/sky2026/p.png)'));
+    entries['public/images/works/sky2026/old-cover.png'] = png;
     const article = await importArchive(new File([zipSync(entries) as Uint8Array<ArrayBuffer>], archive.name));
-    expect(article.images.map((image) => image.name)).toEqual(['p.png']);
+    expect(article.images.map((image) => image.name).sort()).toEqual(['old-cover.png', 'p.png']);
+    expect(article.blocks.intro).toMatchObject([
+      { type: 'image', name: 'old-cover.png', alt: '旧カバー' },
+      { type: 'image', name: 'p.png' },
+    ]);
     const updated = await exportArchive(article);
     const files = unzipSync(new Uint8Array(await updated.blob.arrayBuffer()));
-    expect(strFromU8(files[markdown])).not.toMatch(/^image(?:Alt)?:/m);
-    expect(Object.keys(files)).toEqual([markdown, 'public/images/works/sky2026/p.png']);
+    const md = strFromU8(files[markdown]);
+    expect(md).toMatch(/^image: "\/images\/works\/sky2026\/old-cover\.png"$/m);
+    expect(md).toMatch(/^imageAlt: "旧カバー"$/m);
+    expect(Object.keys(files).sort()).toEqual([
+      markdown, 'public/images/works/sky2026/old-cover.png', 'public/images/works/sky2026/p.png',
+    ].sort());
   });
 
   it.each(['works', 'news'] as const)('exports %s for publication even when an old ZIP was marked as a draft', async (kind) => {

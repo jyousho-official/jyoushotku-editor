@@ -57,7 +57,8 @@ export type News = Common & { kind: 'news'; updatedAt: string };
 export type Work = Common & {
   kind: 'works';
   team: Team[];
-  creator: string;
+  creators: string[];
+  tags: string[];
   workUrl: string;
 };
 export type Article = News | Work;
@@ -84,27 +85,30 @@ export function prepareBodyInputs(article: Article): Article {
   return article;
 }
 
-const tagText = (runs: Run[]) => runText(runs).replace(/\s*\n\s*/g, ' ').trim();
+/** The site schema stores `creator` as one string. Multiple names are joined with an ideographic comma. */
+export const creatorJoin = '、';
+const creatorSplit = /[、,，]/;
+export const creatorSeparators = /[、,，]/;
 
-// The site's `tags` frontmatter lists the same things as the body's tools section, so tags are derived from it.
-export function toolTags(article: Work): string[] {
-  const items = article.blocks.tools.flatMap((block) => 'items' in block ? block.items : []);
-  return [...new Set(items.map((item) => tagText(item.runs)).filter(Boolean))];
+export function filledList(values: string[]): string[] {
+  return values.map((value) => value.trim()).filter(Boolean);
 }
 
-// Legacy archives kept tags separately; append the ones missing from the tools list so nothing is lost.
-export function mergeTags(article: Work, tags: string[]): Work {
-  const list = article.blocks.tools.find((block) => block.type === 'bullets');
-  if (!list || !('items' in list)) return article;
-  const items = list.items.filter((item) => hasText(item.runs));
-  const known = new Set(items.map((item) => tagText(item.runs)));
-  for (const tag of tags.map((value) => value.trim())) {
-    if (known.has(tag)) continue;
-    known.add(tag);
-    items.push({ key: nextKey(), runs: [{ type: 'text', text: tag }] });
-  }
-  list.items = items.length ? items : [listItem()];
-  return article;
+export function parseCreators(value: string): string[] {
+  const names = filledList(value.split(creatorSplit));
+  return names.length ? names : [''];
+}
+
+export function formatCreators(names: string[]): string {
+  return filledList(names).join(creatorJoin);
+}
+
+export type ImageBlock = Extract<Block, { type: 'image' }>;
+
+/** The first intro image is the site cover (`image` / `imageAlt`) for works. */
+export function coverImage(article: Article): ImageBlock | undefined {
+  const first = article.blocks.intro[0];
+  return article.kind === 'works' && first?.type === 'image' ? first : undefined;
 }
 
 export function newArticle(kind: Kind): Article {
@@ -119,7 +123,7 @@ export function newArticle(kind: Kind): Article {
     return prepareBodyInputs({ ...common, kind, id: 'news-' + crypto.randomUUID(), updatedAt: '' });
   }
   return prepareBodyInputs({
-    ...common, kind, team: [], creator: '', workUrl: '',
+    ...common, kind, team: [], creators: [''], tags: [''], workUrl: '',
   });
 }
 
@@ -203,6 +207,24 @@ export function hasContent(block: Block): boolean {
 }
 
 export type Issue = { field: string; message: string };
+
+function listIssues(field: string, label: string, values: string[], reject?: RegExp): Issue[] {
+  const filled = filledList(values);
+  if (!filled.length) return [{ field, message: `${label}を1つ以上入力してください。` }];
+  const issues: Issue[] = [];
+  const seen = new Map<string, string>();
+  for (const value of filled) {
+    if (reject?.test(value)) {
+      issues.push({ field, message: `${label}「${value}」に区切り文字を含めないでください。1人ずつ入力してください。` });
+    }
+    const key = value.normalize('NFC');
+    const previous = seen.get(key);
+    if (previous !== undefined) issues.push({ field, message: `${label}「${previous}」が重複しています。` });
+    else seen.set(key, value);
+  }
+  return issues;
+}
+
 export function validate(article: Article, mode: 'export' | 'import' = 'export'): Issue[] {
   const issues: Issue[] = [];
   const add = (field: string, message: string) => issues.push({ field, message });
@@ -215,7 +237,13 @@ export function validate(article: Article, mode: 'export' | 'import' = 'export')
     add('updatedAt', '実在する更新日を入力してください。');
   }
   const images = new Set(article.images.map((asset) => asset.name));
-  if (article.kind === 'works' && !article.team.length) add('team', '所属班を1つ以上選んでください。');
+  if (article.kind === 'works') {
+    if (mode === 'export') {
+      issues.push(...listIssues('creators', '制作者', article.creators, creatorSeparators));
+    }
+    if (!article.team.length) add('team', '所属班を1つ以上選んでください。');
+    if (mode === 'export') issues.push(...listIssues('tags', 'タグ', article.tags));
+  }
 
   for (const section of articleSections(article.kind)) {
     const blocks = article.blocks[section];

@@ -5,7 +5,7 @@ import { gfm } from 'micromark-extension-gfm';
 import type { Heading, List, Paragraph, PhrasingContent, Root, RootContent } from 'mdast';
 import { isMap, parseDocument, stringify, visit } from 'yaml';
 import {
-  articleName, articleSections, hasContent, imageFolder, mergeTags, nameError, newArticle, toolTags, nextKey, prepareBodyInputs, sections, teams, validInlineUrl, validUrl, workSections,
+  articleName, articleSections, coverImage, filledList, formatCreators, hasContent, imageFolder, nameError, newArticle, nextKey, parseCreators, prepareBodyInputs, sections, teams, validInlineUrl, validUrl, workSections,
   type Article, type Block, type Kind, type Run, type Team,
 } from './article';
 
@@ -113,7 +113,8 @@ const newsBodyStart = '<!-- article-body -->';
 const heading = (value: string): Heading => ({ type: 'heading', depth: 2, children: [{ type: 'text', value }] });
 
 export function articleBody(article: Article, imagePath: ImagePath): Root {
-  const children = blockNodes(article.blocks.intro, imagePath);
+  const intro = coverImage(article) ? article.blocks.intro.slice(1) : article.blocks.intro;
+  const children = blockNodes(intro, imagePath);
   if (article.kind === 'news') {
     children.push(...blockNodes(article.blocks.body, imagePath));
     return { type: 'root', children };
@@ -143,15 +144,21 @@ export function serialize(article: Article): string {
   const data: Record<string, unknown> = {
     title: article.title, description: article.description, publishedAt: article.publishedAt,
   };
+  const imagePath = (name: string) => siteImagePath(article, name);
   if (article.kind === 'news') {
     if (article.updatedAt) data.updatedAt = article.updatedAt;
   } else {
     data.team = article.team;
-    if (article.creator.trim()) data.creator = article.creator;
-    const tags = toolTags(article);
+    const creator = formatCreators(article.creators);
+    if (creator) data.creator = creator;
+    const tags = filledList(article.tags);
     if (tags.length) data.tags = tags;
+    const cover = coverImage(article);
+    if (cover) {
+      data.image = imagePath(cover.name);
+      data.imageAlt = cover.alt.trim();
+    }
   }
-  const imagePath = (name: string) => siteImagePath(article, name);
   const body = articleBody(article, imagePath);
   if (article.kind === 'news' && article.blocks.body.find(hasContent)?.type === 'image') {
     const introLength = article.blocks.intro.length;
@@ -321,7 +328,8 @@ export function deserialize(
     }
   }
   const article = newArticle(kind);
-  let legacyTags: string[] = [];
+  let coverName = '';
+  let coverAlt = '';
   article.id = id;
   article.imported = true;
   article.title = readString('title');
@@ -336,22 +344,30 @@ export function deserialize(
     if (!Array.isArray(team) || team.some((value) => typeof value !== 'string' || !Object.hasOwn(teams, value)) ||
       new Set(team).size !== team.length) return fail('frontmatter の「team」に有効な班の配列を指定してください。');
     article.team = team as Team[];
-    article.creator = readString('creator', true);
+    article.creators = parseCreators(readString('creator', true));
     checkLegacyBoolean('featured');
     const tags = fields.has('tags') ? fields.get('tags') : [];
     if (!Array.isArray(tags) || tags.some((tag) => typeof tag !== 'string' || !tag.trim())) {
       return fail('frontmatter の「tags」に空欄を含まない文字列の配列を指定してください。');
     }
-    legacyTags = tags;
+    article.tags = filledList(tags).length ? filledList(tags) : [''];
     const cover = readString('image', true);
-    const coverAlt = readString('imageAlt', true);
+    coverAlt = readString('imageAlt', true);
     if (cover) {
-      const name = imageName(article, cover, '旧版のカバー画像', available);
-      onLegacyCover?.(name);
+      coverName = imageName(article, cover, 'カバー画像', available);
+      onLegacyCover?.(coverName);
     } else if (coverAlt) fail('カバー画像の説明に対応するカバー画像がありません。');
   }
   if (id !== articleName(article)) fail('Markdownの識別子は小文字で指定してください。');
   unpackBody(article, source.slice(match[0].length), available);
+  if (article.kind === 'works' && coverName) {
+    const first = article.blocks.intro[0];
+    if (first?.type === 'image' && first.name === coverName) {
+      if (coverAlt) first.alt = coverAlt;
+    } else {
+      article.blocks.intro.unshift({ key: nextKey(), type: 'image', name: coverName, alt: coverAlt });
+    }
+  }
   prepareBodyInputs(article);
-  return article.kind === 'works' ? mergeTags(article, legacyTags) : article;
+  return article;
 }

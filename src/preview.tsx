@@ -1,6 +1,6 @@
 import { Fragment, useState } from 'react';
 import type { RootContent, PhrasingContent } from 'mdast';
-import { articleName, club, kindLabel, teams, toolTags, validDate, type Article } from './article';
+import { articleName, club, coverImage, filledList, formatCreators, kindLabel, teams, validDate, type Article } from './article';
 import { articleBody, workLink } from './markdown';
 
 function formatDate(date: string, list = false) {
@@ -45,12 +45,14 @@ export function Preview({ article }: { article: Article }) {
   const title = article.title.trim() ? article.title : 'タイトル未入力';
   const description = article.description.trim() ? article.description : '説明未入力';
   const team = article.kind === 'works' ? article.team.map((id) => teams[id]).join(' / ') || '所属班未選択' : '';
-  const author = article.kind === 'works' && article.creator.trim() ? article.creator : club;
+  const author = article.kind === 'works' && formatCreators(article.creators) ? formatCreators(article.creators) : club;
   const authorIcon = <span className="site-icon person-icon" aria-hidden="true" />;
   const dateIcon = <span className="site-icon calendar-icon" aria-hidden="true" />;
   const folderIcon = <span className="site-icon folder-icon" aria-hidden="true" />;
   const url = workLink(article);
-  const tags = article.kind === 'works' ? toolTags(article) : [];
+  const tags = article.kind === 'works' ? filledList(article.tags) : [];
+  const cover = coverImage(article);
+  const coverUrl = cover && article.images.find((image) => image.name === cover.name)?.url;
   const body = articleBody(article, (name) => article.images.find((image) => image.name === name)?.url ?? '');
   const id = articleName(article);
   return <aside className="preview" aria-label="プレビュー">
@@ -71,7 +73,9 @@ export function Preview({ article }: { article: Article }) {
         <strong>{title}</strong><span>{description}</span>
       </div>}
       {list && article.kind === 'works' && <article className="work-card">
-        <div className="work-thumb"><div className="placeholder landscape" aria-hidden="true" /></div>
+        <div className="work-thumb">{coverUrl
+          ? <img src={coverUrl} alt={cover.alt} />
+          : <div className="placeholder landscape" aria-hidden="true" />}</div>
         <div className="card-copy">
           <h3>{title}</h3><p>{description}</p>
           <div className="article-meta"><span>{folderIcon} {team}</span><span>{dateIcon} {formatDate(article.publishedAt, true)}</span></div>
@@ -89,6 +93,7 @@ export function Preview({ article }: { article: Article }) {
             {article.kind === 'news' && article.updatedAt && <span>更新: {formatDate(article.updatedAt)}</span>}
           </div>
         </header>
+        {coverUrl && <img className="content-cover" src={coverUrl} alt={cover.alt} />}
         <div className="preview-prose">
           {article.kind === 'works' && <div className="work-summary">
             <span>{folderIcon} <strong>所属班</strong> {team}</span>

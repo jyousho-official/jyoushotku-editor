@@ -26,6 +26,29 @@ function Field({ id, label, required, error, children, hint }: {
   </div>;
 }
 
+function ListField({ id, label, values, onChange, addLabel, placeholder, error }: {
+  id: string; label: string; values: string[]; onChange: (values: string[]) => void;
+  addLabel: string; placeholder?: string; error?: string;
+}) {
+  const list = values.length ? values : [''];
+  return <div className="field" id={id} tabIndex={-1} aria-describedby={error ? id + '-error' : undefined}>
+    <label htmlFor={`${id}-0`}>{label}<span className="required">必須</span></label>
+    {list.map((value, index) =>
+      <div className="name-row" key={index}>
+        <input id={`${id}-${index}`} value={value} placeholder={placeholder} aria-invalid={Boolean(error)}
+          aria-required={index === 0} aria-describedby={error ? id + '-error' : undefined}
+          onChange={(event) => onChange(list.map((item, i) => i === index ? event.target.value : item))} />
+        {list.length > 1 && <button type="button" className="icon-button subtle" title="削除"
+          aria-label={`${label}を削除`} onClick={() => onChange(list.filter((_, i) => i !== index))}>×</button>}
+      </div>)}
+    <button type="button" className="tool add-item" onClick={() => {
+      onChange([...list, '']);
+      queueMicrotask(() => document.getElementById(`${id}-${list.length}`)?.focus());
+    }}>{addLabel}</button>
+    {error && <p id={id + '-error'} className="error-text">{error}</p>}
+  </div>;
+}
+
 function Basics({ article, change, issues, badDate }: {
   article: Article; change: (article: Article) => void; issues: Issue[];
   badDate: (field: string, value: boolean) => void;
@@ -50,23 +73,27 @@ function Basics({ article, change, issues, badDate }: {
       <input {...attrs('article-id')} aria-required="true" value={article.id} readOnly={article.imported} placeholder="okuscroll"
         autoCapitalize="off" spellCheck={false} onChange={(event) => change({ ...article, id: event.target.value })} />
     </Field>}
-    <div className="field-grid">
+    {article.kind === 'news' ? <div className="field-grid">
       <Field id="publishedAt" label="公開日" required error={error('publishedAt')}>
         <input {...attrs('publishedAt')} type="date" min="0001-01-01" max="9999-12-31" aria-required="true" value={article.publishedAt}
           onInput={(event) => badDate('publishedAt', event.currentTarget.validity.badInput)}
           onChange={(event) => change({ ...article, publishedAt: event.target.value })} />
       </Field>
-      {article.kind === 'news' ? <Field id="updatedAt" label="更新日" error={error('updatedAt')}
+      <Field id="updatedAt" label="更新日" error={error('updatedAt')}
         hint={validDate(article.updatedAt) && validDate(article.publishedAt) && article.updatedAt < article.publishedAt
           ? <span className="warning-text">更新日が公開日より前です。</span> : undefined}>
         <input {...attrs('updatedAt')} type="date" min="0001-01-01" max="9999-12-31" value={article.updatedAt}
           onInput={(event) => badDate('updatedAt', event.currentTarget.validity.badInput)}
           onChange={(event) => change({ ...article, updatedAt: event.target.value })} />
-      </Field> : <Field id="creator" label="制作者">
-        <input id="creator" value={article.creator} placeholder={club} onChange={(event) => change({ ...article, creator: event.target.value })} />
-      </Field>}
-    </div>
-    {article.kind === 'works' &&
+      </Field>
+    </div> : <>
+      <Field id="publishedAt" label="公開日" required error={error('publishedAt')}>
+        <input {...attrs('publishedAt')} type="date" min="0001-01-01" max="9999-12-31" aria-required="true" value={article.publishedAt}
+          onInput={(event) => badDate('publishedAt', event.currentTarget.validity.badInput)}
+          onChange={(event) => change({ ...article, publishedAt: event.target.value })} />
+      </Field>
+      <ListField id="creators" label="制作者" values={article.creators} placeholder="名前" addLabel="制作者を追加"
+        error={error('creators')} onChange={(creators) => change({ ...article, creators })} />
       <fieldset className="field team-field" id="team" tabIndex={-1} aria-describedby={error('team') ? 'team-error' : undefined}>
         <legend>所属班<span className="required">必須</span></legend>
         <div className="team-options">{(Object.keys(teams) as Team[]).map((team) => <label key={team} className="chip">
@@ -75,7 +102,10 @@ function Basics({ article, change, issues, badDate }: {
           })} />{teams[team]}
         </label>)}</div>
         {error('team') && <p id="team-error" className="error-text">{error('team')}</p>}
-      </fieldset>}
+      </fieldset>
+      <ListField id="tags" label="タグ" values={article.tags} placeholder="例：Unity" addLabel="タグを追加"
+        error={error('tags')} onChange={(tags) => change({ ...article, tags })} />
+    </>}
   </section>;
 }
 
