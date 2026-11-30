@@ -283,14 +283,14 @@ function App() {
       <section aria-labelledby="create-title">
         <h2 id="create-title">新規作成</h2>
         <div className="start-options">
-          <button type="button" className="start-choice" disabled={Boolean(busy)} onClick={() => switchArticle(newArticle('news'))}>
-            <span className="start-icon news-icon" aria-hidden="true">▤</span>
-            <span><strong>お知らせ</strong><small>活動のお知らせやイベント告知</small></span>
-            <span className="choice-arrow" aria-hidden="true">→</span>
-          </button>
           <button type="button" className="start-choice" disabled={Boolean(busy)} onClick={() => switchArticle(newArticle('works'))}>
             <span className="start-icon works-icon" aria-hidden="true">◇</span>
             <span><strong>作品紹介</strong><small>サークルで制作した作品の紹介</small></span>
+            <span className="choice-arrow" aria-hidden="true">→</span>
+          </button>
+          <button type="button" className="start-choice" disabled={Boolean(busy)} onClick={() => switchArticle(newArticle('news'))}>
+            <span className="start-icon news-icon" aria-hidden="true">▤</span>
+            <span><strong>お知らせ</strong><small>活動のお知らせやイベント告知</small></span>
             <span className="choice-arrow" aria-hidden="true">→</span>
           </button>
         </div>
